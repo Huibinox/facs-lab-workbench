@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang='zh-CN'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>Assay File Library</title><style>
+:root{font:14px "Segoe UI","Microsoft YaHei UI",sans-serif;color:#252732;background:#f5f5f8;--brand:#5143a3;--line:#e6e5ee;--muted:#5f6173}
+*{box-sizing:border-box}body{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:40px;padding:0 13px;border:1px solid var(--line);border-radius:8px;background:white;touch-action:manipulation;transition:background-color 120ms,border-color 120ms}
+button:hover:not(:disabled){background:#f2effb;border-color:#cfc7ea}
+button:active:not(:disabled){background:#e8e1fa}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid #6554c5;outline-offset:3px}
+[hidden]{display:none!important}
+.skip{position:absolute;left:12px;top:12px;transform:translateY(-160%);padding:10px;background:#fff;color:var(--brand);z-index:5}
+.skip:focus{transform:none}
+header{background:white;border-bottom:1px solid var(--line)}
+.wrap{width:min(1360px,100%);margin:auto;padding:24px 30px}
+.hero,.toolbar,.actions,.tabs,.batch{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hero,.toolbar{justify-content:space-between}.hero{padding-block:16px}
+.identity{display:flex;gap:13px;align-items:center}
+.mark{background:#ede9fb;color:#4c3796;font-weight:750;border-radius:10px;min-width:44px;text-align:center;padding:12px 5px}
+h1{font-size:19px;margin:0 0 4px;letter-spacing:-.02em;text-wrap:balance}
+header p{margin:0;color:var(--muted);font-size:12px}
+.primary,.primary:hover:not(:disabled){background:var(--brand);color:#fff;border-color:var(--brand)}
+.primary:hover:not(:disabled){background:#41338c}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);background:#fff;border-radius:14px;margin:0 0 18px}
+.metric{padding:16px 20px}.metric+.metric{border-left:1px solid var(--line)}
+.metric span{display:block;color:var(--muted);font-size:12px}.metric strong{display:block;font-size:30px;line-height:1.2;margin-top:4px;font-variant-numeric:tabular-nums}
+.metric.deadline strong{color:#9c3d33}
+.panel{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 12px #28204008,0 16px 45px #28204008;overflow:hidden}
+.toolbar{padding:12px 14px}.tabs{gap:4px}
+.tabs button{border-color:transparent;background:transparent;color:var(--muted);font-weight:600}
+.tabs button[aria-pressed=true]{background:#eee9fa;color:#433182}
+input:not([type=checkbox]):not([type=file]){min-height:40px;padding:8px 11px;border:1px solid #dad7e7;border-radius:8px;background:#fff}
+#search{width:214px;max-width:100%}
+.batch{min-height:44px;padding:6px 14px;background:#f5f1fd;border-top:1px solid var(--line);color:#46327b}
+.batch button{min-height:36px}.batch span{margin-right:auto;font-weight:650}
+.table{overflow:auto}table{min-width:800px;width:100%;border-collapse:collapse;text-align:left}
+th,td{padding:8px 13px;border-top:1px solid var(--line);vertical-align:middle}
+thead th{background:#f7f6fa;color:#5a586c;font-size:12px;white-space:nowrap;padding-block:11px}
+tbody tr:not(.group):hover{background:#faf9fd}tbody tr.selected{background:#f1edfb!important}
+td small{display:block;color:var(--muted);margin-top:3px}.bas{font-weight:650;overflow-wrap:anywhere}
+.group th{background:#f4f2f9;color:#4b4569;font-size:12px;font-weight:650;letter-spacing:.015em}
+.time{font-variant-numeric:tabular-nums;white-space:nowrap}.countdown{display:inline-block;padding:4px 7px;border-radius:5px;background:#eef2f6;color:#35425b;font-weight:750}
+.urgent{background:#fce9e7;color:#962f27}.soon{background:#fff0df;color:#854309}.watch{background:#fff6df;color:#6e510a}
+.check{width:44px;text-align:center;padding:0}.check label{display:grid;place-items:center;min-height:42px;cursor:pointer}
+input[type=checkbox]{width:17px;height:17px;accent-color:var(--brand)}
+.row-actions{white-space:nowrap}.row-actions button+button{margin-left:5px}
+#message{min-height:1.4em;color:#4c3d7d}.error{color:#922b35!important}
+details{margin-top:12px;color:var(--muted)}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+dialog{border:1px solid var(--line);border-radius:16px;color:inherit;width:min(500px,calc(100% - 24px));padding:24px;overscroll-behavior:contain;box-shadow:0 18px 60px #24194040}
+dialog::backdrop{background:#21183166}dialog h2{margin:0 0 16px}dialog label{display:grid;gap:6px;margin-bottom:14px}
+dialog input{min-width:0;width:100%}.actions{justify-content:flex-end}.empty{text-align:center;padding:36px;color:var(--muted)}
+@media(max-width:680px){.wrap{padding:14px 12px}.metric{padding:12px}.metric strong{font-size:24px}.actions{justify-content:flex-start}}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+
+.path-row{padding:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.path-row input[type=text]{flex:1;min-width:210px}
+.path-row label{color:var(--muted)}
+.section-title{font-size:14px;margin:0;color:#423480}
+.project{padding:12px 14px;border-top:1px solid var(--line)}
+.project summary{color:#453575;font-weight:650}
+.project ul{margin:8px 0 0;padding:0;list-style:none}
+.project li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0}
+.project li span{overflow-wrap:anywhere}
+#status{margin:12px 2px;color:#54516a;overflow-wrap:anywhere}
+td{overflow-wrap:anywhere}</style><header><div class="page-heading"><h1>Assay File Library</h1><div class="actions"><button id="organize-open">整理旧库</button><button id="library-settings">共享设置</button><button id="classic">经典版工具</button><button id="add" class="primary">新增项目</button></div></div></header>
+<main class="wrap">
+  <section class="panel">
+
+    <div class="toolbar"><div class="toolbar-heading"><h2 class="section-title">项目与 Word 记录</h2><p id="location" class="connection-badge" role="status">共享盘未连接</p></div><div class="actions"><input id="search" type="search" aria-label="搜索项目或记录" placeholder="搜索项目号或记录…"><button id="refresh">刷新</button></div></div>
+    <div id="projects"></div>
+  </section><p id="status" role="status"></p>
+</main>
+<dialog id="organizer" aria-labelledby="organizer-title">
+<h2 id="organizer-title">整理旧库</h2>
+<p>扫描旧文件夹，核对项目、名称和有效期，再复制到一个全新的资料库。原文件保留。</p>
+<div class="path-row"><label for="old-folder">旧文件夹</label><input id="old-folder" type="text" spellcheck="false"><button id="browse-old">浏览…</button><button id="organize-scan">扫描文件</button></div>
+<div class="path-row"><label for="new-parent">新库存放位置</label><input id="new-parent" type="text" spellcheck="false"><button id="browse-parent">浏览…</button></div>
+<p id="organize-message" role="status"></p>
+<div class="table"><table><thead><tr><th>原文件 / 识别依据</th><th>项目号</th><th>规范名称</th><th>最近有效期</th><th>操作</th></tr></thead><tbody id="organize-rows"></tbody></table></div>
+<p id="organize-output"></p>
+<div class="actions"><button id="organize-close">关闭</button><button id="organize-build" disabled>确认并建立新库</button><button id="organize-connect" hidden>使用这个新库</button></div>
+</dialog><dialog id="library-dialog"><h2>共享设置</h2><label for="folder">Assay 共享库</label><div class="path-row"><input id="folder" type="text" spellcheck="false"><button id="browse">浏览文件夹…</button></div><p id="library-message" role="status"></p><div class="actions"><button id="library-close">关闭</button><button id="connect" class="primary">连接资料库</button></div></dialog><dialog id="editor"><form id="edit-form"><h2 id="editor-title"></h2><label id="edit-label"><span id="edit-caption"></span><input id="edit-value" required></label><p id="edit-error" role="alert"></p><div class="actions"><button id="cancel" type="button">取消</button><button id="submit" class="primary">确认</button></div></form></dialog><script>
+const byId = id => document.getElementById(id);
+function el(tag,text=''){const node=document.createElement(tag);node.textContent=text;return node;}
+function status(text,error=false){const node=byId('status');node.textContent=text;node.classList.toggle('error',error);if(byId('library-dialog').open){byId('library-message').textContent=text;byId('library-message').classList.toggle('error',error);}}
+function button(label,fn){const node=el('button',label);node.type='button';node.onclick=fn;return node;}
+async function api(path,data){
+  const response=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.error);
+  return result;
+}
+async function action(event,fn,label='正在处理…'){
+  const target=event?.currentTarget;
+  if(target)target.disabled=true;
+  status(label);
+  try{await fn();}catch(error){status(error.message,true);}
+  finally{if(target)target.disabled=false;}
+}
+byId('browse').onclick=event=>action(event,async()=>{
+  const result=await api('/api/browse',{initial:byId('folder').value});
+  if(result.path)byId('folder').value=result.path;
+  status('');
+},'正在选择文件夹…');
+let projects=[], library='', command;
+function dialog(kind, project){
+  command={kind,project:project?.id,revision:project?.revision};
+  const labels={create:['新增项目','项目号','text'],expiry:['填写最近有效期','有效期','date'],import:['导入 Word','记录名称（SA 或 Qualification）','text']};
+  const [title,caption,type]=labels[kind], input=byId('edit-value');
+  byId('editor-title').textContent=title;
+  byId('edit-caption').textContent=caption;
+  input.type=type;
+  input.required=kind!=='expiry';
+  input.value=kind==='expiry'?(project.expiry||''):'';
+  byId('edit-error').textContent='';
+  byId('editor').showModal();
+}
+function expiryState(value){
+ if(!value)return {kind:'unknown',label:'待填写'};
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+ const today=Object.fromEntries(parts.map(p=>[p.type,p.value]));
+ const now=Date.UTC(+today.year,+today.month-1,+today.day), due=Date.parse(value+'T00:00:00Z');
+ if(!Number.isFinite(due))return {kind:'unknown',label:'待核对'};
+ const days=Math.round((due-now)/86400000);
+ return days<0?{kind:'expired',label:'已过期 '+(-days)+' 天'}:days===0?{kind:'urgent',label:'今天到期'}:{kind:days<=5?'urgent':days<=30?'soon':'valid',label:'距到期 '+days+' 天'};
+}
+function render(){
+  const query=byId('search').value.trim().toLowerCase(), list=byId('projects');
+  const opened=new Set([...list.querySelectorAll('details[open]')].map(node=>node.dataset.project));
+  list.replaceChildren();
+  for(const project of projects){
+    const matches=!query||project.id.toLowerCase().includes(query);
+    const records=project.records.filter(row=>matches||row.name.toLowerCase().includes(query));
+    if(!matches&&!records.length)continue;
+    const group=el('details'), summary=el('summary',project.id+' · '+records.length+' 条记录'+(project.expiry?' · 手填有效期 '+project.expiry:''));
+    group.className='project';group.dataset.project=project.id;group.open=Boolean(query)||opened.has(project.id);
+    const tools=el('span');tools.className='project-actions';
+    tools.append(button('导入 Word',()=>dialog('import',project)),button('填写有效期',()=>dialog('expiry',project)));
+    const entries=el('div');entries.className='table method-table';entries.tabIndex=0;entries.setAttribute('aria-label','方法清单，可横向滚动');
+    const table=el('table'),thead=el('thead'),head=el('tr'),body=el('tbody');
+    for(const label of ['方法名称','页数','更新时间','有效期','到期状态','操作']){const th=el('th',label);th.scope='col';head.append(th);}
+    thead.append(head);table.append(thead,body);entries.append(table);
+    for(const row of records){
+      const item=el('tr');item.className='method-row';item.tabIndex=0;item.setAttribute('aria-label',row.name+'，双击或按 Enter 打开 Word');
+      const open=()=>action(null,async()=>{await api('/api/assay/action',{kind:'open',project:project.id,id:row.id});status('已请求打开 Word。');});
+      item.ondblclick=event=>{if(!event.target.closest('button')&&!row.missing)open();};
+      item.onkeydown=event=>{if(event.key==='Enter'&&event.target===item&&!row.missing){event.preventDefault();open();}};
+      const name=el('td');name.className='method-name';name.append(el('strong',row.name));
+      const pages=el('td',row.pages?row.pages+' 页':'未读取');pages.className='method-pages';pages.title=row.pages?'Word 文件保存的页数；实际分页以 Word 为准':'文档未保存页数或为旧式 .doc；请在 Word 中核对';
+      const updated=el('td');updated.className='method-date';
+      const parts=(row.updated||'').split(' ');updated.append(el('span',parts[0]||'—'));if(parts[1])updated.append(el('small',parts[1]));
+      const expiry=el('td',row.expiry||'未设置');expiry.className='method-date';
+      const state=el('td'), badge=el('span');const info=expiryState(row.expiry);badge.className='expiry-badge '+(row.missing?'unknown':info.kind);badge.textContent=row.missing?'文件缺失':info.label;state.append(badge);
+      const actions=el('td'),print=button('打印',event=>action(event,async()=>{
+        if(!confirm('打印 '+project.id+' / '+row.name+'？\n将通过 Word 的系统打印功能提交到默认打印机。')){status('已取消打印。');return;}
+        await api('/api/assay/action',{kind:'print',project:project.id,id:row.id,version:row.version,file_signature:row.file_signature});status('已请求打印，请在 Word 或系统打印队列确认。');
+      }));print.disabled=!!row.missing;actions.append(print);item.append(name,pages,updated,expiry,state,actions);body.append(item);
+    }
+    if(!records.length){const tr=el('tr'),cell=el('td','暂无方法，点击“导入 Word”添加。');cell.colSpan=6;cell.className='empty';tr.append(cell);body.append(tr);}
+    tools.addEventListener('click', event => event.preventDefault());
+    summary.append(tools);
+    group.append(summary,entries);list.append(group);
+  }
+  if(!list.children.length){const empty=el('p',library?'没有符合条件的项目。':'先连接 Assay 共享库。');empty.className='empty';list.append(empty);}
+  byId('add').disabled=!library;byId('classic').disabled=!library;
+}
+async function refresh(){
+  const data=await api('/api/assay');projects=data.projects;library=data.library;
+  byId('location').textContent=library?'共享盘已连接':'共享盘未连接';
+  byId('location').title=library||'请通过共享设置选择资料库';
+  render();
+}
+byId('library-settings').onclick=()=>byId('library-dialog').showModal();
+byId('library-close').onclick=()=>byId('library-dialog').close();
+byId('cancel').onclick=()=>byId('editor').close();
+byId('edit-form').onsubmit=async event=>{
+  event.preventDefault();const submit=byId('submit'), operation=command, value=byId('edit-value').value;
+  if(submit.disabled)return;
+  submit.disabled=true;byId('edit-error').textContent='';
+  try{
+    const result=await api('/api/assay/action',{...operation,project:operation.kind==='create'?value:operation.project,expiry:value,name:value});
+    byId('editor').close();await refresh();status(result.cancelled?'已取消选择。':'已保存到 Assay 资料库。');
+  }catch(error){byId('edit-error').textContent=error.message;}
+  finally{submit.disabled=false;}
+};
+byId('add').onclick=()=>dialog('create');
+byId('classic').onclick=event=>action(event,async()=>{await api('/api/assay/action',{kind:'classic'});status('已打开经典版。');});
+byId('connect').onclick=event=>action(event,async()=>{await api('/api/assay/settings',{library:byId('folder').value});await refresh();byId('library-dialog').close();status('资料库已连接。');});
+byId('refresh').onclick=event=>action(event,async()=>{await refresh();status('已刷新。');});
+byId('search').oninput=render;
+let lastDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date());
+setInterval(()=>{const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date());if(day!==lastDay){lastDay=day;render();}},60000);
+refresh().then(()=>{byId('folder').value=library;}).catch(error=>status(error.message,true));
+
+let organizeState={phase:'idle',rows:[]}, organizeFingerprint='', organizeDirty=new Set();
+function organizeMessage(text){byId('organize-message').textContent=text;}
+function organizeRender(data){
+ organizeState=data;
+ const busy=['scanning','copying'].includes(data.phase);
+ byId('organize-scan').disabled=busy;
+ byId('organize-build').disabled=data.phase!=='preview'||organizeDirty.size>0;
+ byId('organize-connect').hidden=data.phase!=='done';
+ byId('organize-output').textContent=data.output?'新库：'+data.output:'';
+ organizeMessage(data.message||'支持 Word 方法文件。其他文件也会保留到待分类；.doc 有效期需手工核对。');
+ const fingerprint=JSON.stringify(data.rows);
+ if(fingerprint===organizeFingerprint||organizeDirty.size)return;
+ organizeFingerprint=fingerprint;
+ const body=byId('organize-rows');body.replaceChildren();
+ for(const row of data.rows){
+  const tr=el('tr'), source=el('td',row.relative);
+  source.append(el('small',row.note));
+  if(row.evidence.length)source.append(el('small','识别依据：'+row.evidence.map(e=>e.date+' · '+e.text).join('；')));
+  if(row.result)source.append(el('small',row.result));
+  tr.append(source);const inputs={};
+  for(const [key,label] of [['project','项目号'],['name','名称'],['expiry','有效期']]){
+   const td=el('td'),input=el('input');input.type=key==='expiry'?'date':'text';input.value=row[key];input.disabled=data.phase!=='preview';input.setAttribute('aria-label',label+'：'+row.relative);
+   input.oninput=()=>{organizeDirty.add(row.id);byId('organize-build').disabled=true;};inputs[key]=input;td.append(input);tr.append(td);
+  }
+  const td=el('td'),save=button('保存核对',async event=>{
+   event.currentTarget.disabled=true;
+   try{const result=await api('/api/assay/organize/edit',{token:organizeState.token,id:row.id,...Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value]))});
+    for(const key in inputs)inputs[key].value=result.row[key];organizeDirty.delete(row.id);byId('organize-build').disabled=organizeDirty.size>0;organizeMessage('已保存本行核对。');
+   }catch(error){organizeMessage(error.message);}finally{event.currentTarget.disabled=false;}
+  });save.disabled=data.phase!=='preview';td.append(save);tr.append(td);body.append(tr);
+ }
+}
+async function organizeAction(fn){try{await fn();}catch(error){organizeMessage(error.message);}}
+for(const [buttonId,inputId] of [['browse-old','old-folder'],['browse-parent','new-parent']])byId(buttonId).onclick=()=>organizeAction(async()=>{
+ const result=await api('/api/browse',{initial:byId(inputId).value});if(result.path)byId(inputId).value=result.path;
+});
+byId('organize-open').onclick=()=>{byId('organizer').showModal();organizeAction(async()=>organizeRender(await api('/api/assay/organize')));};
+byId('organize-close').onclick=()=>byId('organizer').close();
+byId('organize-scan').onclick=()=>organizeAction(async()=>{
+ if(organizeDirty.size&&!confirm('重新扫描将清除尚未保存的核对，继续？'))return;
+ organizeDirty.clear();organizeFingerprint='';organizeRender(await api('/api/assay/organize/scan',{source:byId('old-folder').value}));
+});
+byId('organize-build').onclick=()=>organizeAction(async()=>organizeRender(await api('/api/assay/organize/build',{token:organizeState.token,parent:byId('new-parent').value})));
+byId('organize-connect').onclick=()=>organizeAction(async()=>{await api('/api/assay/settings',{library:organizeState.output});await refresh();byId('folder').value=library;byId('organizer').close();status('已连接新建的分类资料库。');});
+setInterval(()=>{if(byId('organizer').open&&['scanning','copying'].includes(organizeState.phase))organizeAction(async()=>organizeRender(await api('/api/assay/organize')));},1000);
+</script></html>

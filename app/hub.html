@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FACS Lab Workbench</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100dvh;display:grid;grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr);background:#f5f5f8;color:#252732;font:14px "Segoe UI","Microsoft YaHei UI",sans-serif}
+header{display:flex;align-items:center;flex-wrap:wrap;gap:8px 22px;padding:8px 24px;background:#fff;color:#252732;border-bottom:1px solid #e6e5ee}
+strong{font-weight:650}nav{display:flex;gap:6px;flex-wrap:wrap}
+button{font:inherit;cursor:pointer;color:#555169;border:1px solid transparent;border-radius:7px;padding:7px 13px;min-height:36px;background:transparent}
+button:hover{background:#f2effb}button[aria-pressed=true]{background:#ede9fa;color:#403080}
+button:focus-visible{outline:2px solid #6554c5;outline-offset:2px}
+main{min-height:0}iframe{display:block;width:100%;height:100%;border:0}iframe[hidden]{display:none}
+#storage{margin-left:auto}
+dialog{color:#252732;border:1px solid #e6e5ee;border-radius:14px;width:min(540px,calc(100% - 24px));padding:24px}
+dialog::backdrop{background:#24223575}
+dialog h2{margin:0 0 12px}dialog label{display:grid;gap:8px}dialog input{font:inherit;padding:8px;border:1px solid #d9d6e6;border-radius:6px}
+dialog button{color:#403080;border-color:#e6e5ee;background:white;margin-right:6px}
+dialog button:hover{background:#ede9fa}
+
+.app-nav{min-width:0;max-width:100%;padding:10px 28px;gap:24px;min-height:60px}.app-nav strong{font-size:13px;letter-spacing:-.015em}.app-nav button{border-color:transparent;min-height:38px;padding:8px 14px;font-size:13px}.app-nav button[aria-pressed=true]{font-weight:600;background:#ede9fa;color:#433182}.app-nav nav{gap:4px;min-width:0;max-width:100%}
+@media(max-width:700px){.app-nav{padding:12px 16px;gap:10px}.app-nav nav{flex-wrap:nowrap;overflow:auto;width:100%}.app-nav button{white-space:nowrap}}
+</style>
+<header class="app-nav"><strong>FACS Lab Workbench</strong><nav aria-label="切换工作台">
+<button id="samples-button" type="button" aria-controls="samples" aria-pressed="true">Sample Management</button>
+<button id="schedule-button" type="button" aria-controls="schedule" aria-pressed="false">Lab Schedule</button>
+<button id="assay-button" type="button" aria-controls="assay" aria-pressed="false">Assay File Library</button><button id="pdf-button" type="button" aria-controls="pdf" aria-pressed="false">PDF Tools</button></nav></header>
+<main class="hub-main">
+<iframe id="samples" title="样本稳定期" src="http://127.0.0.1:{{SAMPLES}}/"></iframe>
+<iframe id="schedule" title="FACS Lab Schedule" data-src="http://127.0.0.1:{{SCHEDULE}}/" hidden></iframe>
+<iframe id="assay" title="Assay File Library" data-src="/assay" hidden></iframe><iframe id="pdf" title="PDF 批量打印" data-src="/pdf" hidden></iframe></main>
+<dialog id="storage-dialog">
+  <form id="storage-form">
+    <h2>排班共享目录</h2>
+    <label>工作安排文件夹<input name="schedule" required></label>
+    <p id="storage-message" role="status">切换目录前，请先保存排班。重启工作台后使用新目录。</p>
+    <button id="browse" type="button">浏览文件夹…</button>
+    <button id="close-storage" type="button">关闭</button>
+    <button type="submit">保存目录</button>
+  </form>
+</dialog>
+<script>
+const get = id => document.getElementById(id);
+const storageForm = get('storage-form');
+const storagePath = storageForm.elements.schedule;
+async function settings(path, data) {
+  const response = await fetch(path, data === undefined ? {} : {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+}
+async function storageAction(button, action) {
+  button.disabled = true;
+  try { await action(); }
+  catch(error) { get('storage-message').textContent = error.message; }
+  finally { button.disabled = false; }
+}
+window.addEventListener('message', event => {
+  if (event.origin !== 'http://127.0.0.1:{{SCHEDULE}}' ||
+      event.source !== get('schedule').contentWindow || event.data !== 'schedule-settings') return;
+  const dialog=get('storage-dialog');
+  if(dialog.open)return;
+  dialog.showModal();
+  storageAction(get('browse'), async () => {
+    storagePath.value=(await settings('/api/settings')).schedule;
+  });
+});
+get('close-storage').onclick = () => get('storage-dialog').close();
+get('browse').onclick = event => storageAction(event.currentTarget, async () => {
+  const result = await settings('/api/browse',{initial:storagePath.value});
+  if (result.path) storagePath.value = result.path;
+});
+storageForm.onsubmit = event => {
+  event.preventDefault();
+  storageAction(event.submitter, async () => {
+    await settings('/api/settings',{schedule:storagePath.value});
+    get('storage-message').textContent = '目录已保存。关闭工作台后重新启动即可切换。';
+  });
+};
+for (const name of ['samples','schedule','assay','pdf']) {
+  document.getElementById(name+'-button').addEventListener('click', () => {
+    for (const panel of ['samples','schedule','assay','pdf']) {
+      const active=panel===name, frame=document.getElementById(panel);
+      if(active && !frame.hasAttribute('src')) frame.src=frame.dataset.src;
+      frame.hidden=!active;
+      document.getElementById(panel+'-button').setAttribute('aria-pressed',String(active));
+    }
+  });
+}
+</script>
+</html>

@@ -1,0 +1,61 @@
+/* Shared workbench system: quiet surfaces, purple actions, consistent geometry. */
+:root{font:14px "Segoe UI","Microsoft YaHei UI",sans-serif;color:#252732;background:#f5f5f8;--brand:#5143a3;--green:#5143a3;--line:#e6e5ee;--muted:#656276;color-scheme:light;-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0}button,input,select{font:inherit;color:inherit}
+body>header:not(.app-nav){background:#fff;color:#252732;border-bottom:1px solid var(--line);padding:0}
+.page-heading{width:min(1408px,100%);margin:auto;padding:20px 28px;min-height:84px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.page-heading h1{font-size:24px;line-height:1.3;font-weight:650;letter-spacing:-.035em;margin:0;text-wrap:balance}
+.page-heading .actions{display:flex;gap:8px;flex-wrap:wrap;margin:0}
+main.wrap,body>main:not(.hub-main){width:100%;max-width:1408px;margin:auto;padding:24px 28px}
+button{min-height:40px;border:1px solid #ddd9e9;border-radius:8px;padding:8px 13px;background:#fff;cursor:pointer;touch-action:manipulation;transition:transform 120ms cubic-bezier(.23,1,.32,1)}
+button:active:not(:disabled){transform:scale(.96)}
+button:disabled{opacity:.5;cursor:default}
+button.primary,#manual-save:not(:disabled){background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:none}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.table:focus-visible,.calendar:focus-visible{outline:2px solid #6554c5;outline-offset:3px}
+input:not([type=checkbox]):not([type=radio]):not([type=file]),select{min-height:40px;border:1px solid #ddd9e9;border-radius:8px;background:#fff;padding:8px 11px;max-width:100%}
+input[type=checkbox],input[type=radio]{accent-color:var(--brand);width:17px;height:17px;vertical-align:middle}
+.panel,.metrics{border:1px solid var(--line);border-radius:16px;background:#fff;box-shadow:0 2px 5px #28204003}
+.toolbar{gap:12px;padding:16px}.toolbar h2{font-size:18px;letter-spacing:-.02em}
+.metrics{margin-bottom:20px}.metric{padding:18px 22px}.metric strong{font-size:30px;font-weight:650;font-variant-numeric:tabular-nums}
+.table table{width:100%}thead th{background:#f7f6fa;color:#656276;font-weight:600}th,td{border-color:var(--line)}
+.calendar{box-shadow:none;border-color:var(--line)}.calendar th:first-child{background:#f7f6fa}.calendar thead th{background:#f7f6fa}
+.calendar .today,.calendar td.today-column{background:#f1edfb!important;color:#433182}
+.shift small:last-child{color:#5c586d}.add{color:#655781;border-color:#ddd9e9}
+.status-inline{display:block;font-size:12px;color:var(--muted);margin:0 0 14px;overflow-wrap:anywhere}
+.status-row{border-color:var(--line)}.foot{color:var(--muted)}
+.path-row{padding:16px;gap:10px}.path-row input{min-width:0}.path-row label{color:var(--muted)}
+.project{padding:16px}.project summary{min-height:28px}.project li{padding:8px 0}
+dialog{color:#252732;border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 12px 48px #21183124;max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain}
+dialog::backdrop{background:#21183166}dialog h2{font-size:20px;letter-spacing:-.02em}dialog p{color:var(--muted);line-height:1.6}dialog .actions{margin-top:18px}
+.mode-options{border:0;border-top:1px solid var(--line);padding:16px;margin:0;display:flex;gap:20px;flex-wrap:wrap}
+.mode-options legend{float:left;margin-right:16px;font-weight:600;padding:0}.mode-options label{display:flex;align-items:center;gap:8px;min-height:40px;cursor:pointer}
+.mode-help{margin:0;padding:0 16px 16px;color:var(--muted);font-size:12px;line-height:1.6}
+.review-bar{margin-bottom:20px;padding:18px 20px;border:1px solid #d5ccee;border-radius:16px;background:#f0ecfa;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.review-bar strong{display:block;color:#433182}.review-bar p{margin:6px 0 0;color:#655781;overflow-wrap:anywhere}.review-bar .actions{flex-shrink:0}
+.empty{padding:48px 20px;color:var(--muted)}
+@media(hover:hover) and (pointer:fine){button:hover:not(:disabled){border-color:#b9acd9;background:#f6f3fc}button.primary:hover:not(:disabled),#manual-save:hover:not(:disabled){background:#44358d;border-color:#44358d}}
+@media(max-width:700px){.page-heading{padding:18px 16px;gap:14px}.page-heading h1{font-size:22px}main.wrap,body>main:not(.hub-main){padding:18px 16px}.toolbar{padding:12px}.page-heading .actions{justify-content:flex-start}.metric{padding:14px}.metric strong{font-size:25px}.mode-options{gap:8px}}
+@media(pointer:coarse){button{min-height:44px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}button:active:not(:disabled){transform:none}}
+
+.page-heading button.primary{background:#fff;color:#252732;border-color:#ddd9e9}
+@media(hover:hover){.page-heading button.primary:hover:not(:disabled){background:#f6f3fc;border-color:#b9acd9}}
+#organizer{width:min(1200px,calc(100% - 32px))}#organizer .path-row{padding:8px 0}#organizer .table{max-height:48vh}#organizer td input{width:100%;min-width:130px}#organizer td:first-child{max-width:260px}#organizer small{display:block;color:var(--muted)}
+
+/* Assay methods: aligned metadata columns and semantic expiry states. */
+.project{padding:0}.project>summary{padding:18px 20px;min-height:54px}.project>.path-row{padding:0 20px 16px}.project>.path-row>span{margin-right:auto;font-size:12px;color:var(--muted)}
+.method-table table{min-width:900px;table-layout:fixed}.method-table th,.method-table td{padding:15px 20px;vertical-align:middle}
+.method-table th{font-size:12px}.method-table th:nth-child(1){width:28%}.method-table th:nth-child(2){width:9%}.method-table th:nth-child(3){width:17%}.method-table th:nth-child(4){width:16%}.method-table th:nth-child(5){width:20%}.method-table th:nth-child(6){width:10%}
+.method-name strong{font-weight:600;color:#302b42;overflow-wrap:anywhere}.method-date,.method-pages{font-variant-numeric:tabular-nums;font-size:13px}.method-date small{margin-top:4px;color:var(--muted)}
+.method-row{cursor:default}.method-row:focus-visible{outline:2px solid #6554c5;outline-offset:-2px}.method-row:hover{background:#faf9fd}
+.expiry-badge{display:inline-block;padding:6px 9px;border-radius:6px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.expiry-badge.valid{background:#edf5f0;color:#35624a}.expiry-badge.soon{background:#fff3db;color:#79520c}.expiry-badge.urgent,.expiry-badge.expired{background:#fbeae9;color:#963c37}.expiry-badge.unknown{background:#f0eff4;color:#696477}
+
+.toolbar-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
+.toolbar-heading h2{margin:0}
+.connection-badge{margin:0;padding:5px 8px;border-radius:6px;background:#eee9fa;color:#433182;font-size:12px;line-height:1.4;font-weight:400;max-width:370px;overflow-wrap:anywhere}
+.project>.path-row{justify-content:flex-end}
+@media(max-width:700px){.connection-badge{max-width:100%}.toolbar-heading{gap:8px}}
+
+.project > summary { display: flow-root list-item; line-height: 40px; padding: 10px 20px; }
+.project-actions { float: right; display: inline-flex; gap: 8px; margin-left: 12px; line-height: normal; }

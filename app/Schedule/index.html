@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab Schedule</title>
+<style>
+:root{font:15px "Inter","PingFang SC","Microsoft YaHei",sans-serif;color:#20332e;background:#f4f6f2;--line:#dce5df;--green:#205b47}
+*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button{cursor:pointer}header{background:#173b31;color:white;padding:25px max(24px,calc((100vw - 1360px)/2))}header h1{font-size:24px;margin:0 0 6px}header p{margin:0;color:#c6ddd3;font-size:13px}main{max-width:1408px;margin:auto;padding:32px 24px}.toolbar,.controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.toolbar{justify-content:space-between;margin-bottom:16px}.toolbar h2{font-size:24px;margin:0 14px 0 0}button,select,input{padding:8px 11px;border:1px solid #cbd8cf;border-radius:7px;background:white;color:inherit}button:hover{border-color:var(--green)}.primary{background:var(--green);color:white;border-color:var(--green)}.calendar{overflow:auto;border:1px solid var(--line);border-radius:12px;background:white}table{width:100%;min-width:950px;border-spacing:0;table-layout:fixed}th,td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:8px;vertical-align:top}thead th{background:#edf2ec;text-align:left;padding:12px;font-size:13px}thead th b{display:block;font-size:20px;margin-top:4px}.today{color:#126041;background:#deefe3!important}th:first-child{width:116px;position:sticky;left:0;z-index:1;background:#edf2ec}tbody th{text-align:left;padding:16px 12px}td{height:121px}tr:last-child td,tr:last-child th{border-bottom:0}th:last-child,td:last-child{border-right:0}.weekend{background:#fafbf9}.shift{width:100%;text-align:left;margin:0 0 5px;padding:6px 8px;border:0;border-left:3px solid var(--accent);background:var(--card);overflow-wrap:anywhere}.shift strong,.shift small{display:block}.shift small{font-size:11px}.shift strong{font-size:12px;margin:3px 0}.add{width:100%;border:1px dashed #d5e1d8;padding:3px;color:#47695a;background:transparent}.foot{font-size:13px;color:#51645a}dialog{border:1px solid var(--line);border-radius:14px;width:min(430px,calc(100% - 24px));padding:23px;color:inherit}dialog::backdrop{background:#15352d77}dialog h2{margin:0 0 14px}form label{display:grid;gap:4px;margin-bottom:10px;font-size:13px}form input,form select{width:100%;min-width:0}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.actions{display:flex;gap:8px;justify-content:flex-end}.delete{color:#a02632;margin-right:auto}#error{color:#a02632;font-size:13px;min-height:1em}@media(max-width:650px){main{padding:20px 12px}.toolbar h2{font-size:19px}header{padding:20px}}
+:root{background:#f0f4f5;color:#173033;--line:#dce7e8;--green:#12645c}
+header{background:linear-gradient(110deg,#13353e,#17665e);padding-top:30px;padding-bottom:30px}
+header h1{font-size:28px;letter-spacing:.04em}header p{color:#d4ece7}
+main{padding-top:24px}.toolbar{padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:#fff}
+button,select,input{min-height:36px;border-color:#cbdcdf}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #147f74;outline-offset:2px}
+button:disabled{opacity:.55;cursor:default}
+.calendar{border-radius:14px;box-shadow:0 6px 20px #1639420b}
+thead th,th:first-child{background:#eaf2f3}th:first-child{width:136px}
+thead th b{font-variant-numeric:tabular-nums}.weekend{background:#f6f9fa}
+.shift{border-radius:8px;padding:8px 9px}.shift:hover{box-shadow:0 0 0 1px var(--accent)}
+.shift small:first-child{font-weight:650;font-variant-numeric:tabular-nums}
+.add{min-height:32px}.add:hover{background:#eaf5f2}
+.status-row{display:flex;justify-content:space-between;gap:12px;padding:0 4px}
+dialog{width:min(480px,calc(100% - 24px));box-shadow:0 20px 70px #12343d40}
+form label{gap:6px;margin-bottom:14px;font-weight:550}
+@media(max-width:650px){.toolbar{padding:10px}.status-row{flex-wrap:wrap;gap:0}.status-row p{margin:8px 0}}
+.shift[draggable=true]{cursor:grab}
+.shift.dragging{opacity:.46;cursor:grabbing}
+td.drop-target{background:#def2eb;outline:2px solid #258778;outline-offset:-2px}
+#people-list{max-height:180px;overflow:auto;padding:0;list-style:none}
+#people-list button{width:100%;text-align:left;margin:2px 0}
+#personnel-actions{flex-wrap:wrap}#manage-error{color:#a02632;font-size:13px}
+.controls[aria-label]{gap:8px}
+#manual-save:not(:disabled){background:#10544e;border-color:#10544e;box-shadow:0 0 0 2px #c7e6df}
+#sync-status{padding:5px 8px;border-radius:6px;background:#e3efed;color:#244c46}
+#people-list{max-height:min(225px,28vh)}
+#people-list button:hover{background:#e6f3ef}
+#manager label{margin-bottom:10px}
+header{padding-block:21px;background:#173b3b}
+header h1{font-size:24px;letter-spacing:0}
+.toolbar{margin:0;border-radius:14px 14px 0 0;border-bottom:0}
+.toolbar h2{font-size:20px;font-variant-numeric:tabular-nums}
+.status-row{background:#fff;border-inline:1px solid var(--line);padding:0 16px 10px;align-items:center}
+.status-row p{margin:0}
+#sync-status{background:#edf4f2;color:#31504b;overflow-wrap:anywhere}
+#sync-status[data-state=dirty]{background:#fff0d3;color:#714909}
+#sync-status[data-state=error]{background:#fce9e7;color:#842d2f}
+#sync-status[data-state=saving]{background:#e5effa;color:#254a78}
+.calendar{border-radius:0 0 14px 14px}
+td{height:112px}td.today-column{background:#f2faf7}
+.shift strong{font-size:13px}.shift small:last-child{color:#365357}
+td.drop-target{background:#d0eee1;outline:2px solid #087462}
+.add,.toolbar button,.toolbar select{min-height:40px}
+#prev,#next{min-width:40px;font-size:19px;line-height:1}
+#manual-save:not(:disabled){box-shadow:none}
+.calendar:focus-visible{outline:2px solid #147f74;outline-offset:2px}
+@media(max-width:650px){header{padding:16px 12px}.status-row{padding:0 10px 8px;gap:6px}.toolbar .controls{width:100%}}
+header h1{margin:0}
+#sync-status{margin:0;font-size:12px;max-width:370px}
+.status-row{justify-content:flex-end}
+@media(max-width:650px){#sync-status{max-width:100%}}
+:root{background:#f5f5f8;color:#252732;--line:#e6e5ee;--green:#5143a3;font-family:"Segoe UI","Microsoft YaHei UI",sans-serif}
+header{background:#fff;color:#252732;border-bottom:1px solid var(--line)}
+thead th,th:first-child{background:#f2eff8;color:#4b4569}
+td.today-column,.today{background:#eee9fa!important;color:#433182}
+.weekend{background:#f8f7fb}
+button,select,input{border-color:#dad7e7}
+button:hover:not(:disabled){border-color:#b7aadf}
+button:focus-visible,input:focus-visible,select:focus-visible,.calendar:focus-visible{outline-color:#6554c5}
+#manual-save:not(:disabled){background:#5143a3;border-color:#5143a3}
+#sync-status{background:#eee9fa;color:#433182}
+td.drop-target{background:#e9dffc!important;outline-color:#6554c5}
+.add:hover,#people-list button:hover{background:#f2effb}
+dialog::backdrop{background:#21183166}
+</style>
+<header><div class="page-heading"><h1>Lab Schedule</h1><div class="actions"><button id="manage">人员管理</button><button id="schedule-settings" hidden>共享设置</button></div></div></header>
+<main>
+<div class="toolbar">
+<div class="controls"><h2 id="range"></h2><button id="prev" aria-label="上一周">‹</button><button id="next" aria-label="下一周">›</button><button id="current">本周</button><p class="foot" id="sync-status" role="status">正在连接共享排班…</p></div>
+<div class="controls" role="group" aria-label="筛选与保存"><select id="filter" aria-label="按 PI 筛选"><option value="">全部 PI</option></select><button id="new" class="primary">＋ 新增安排</button><button id="manual-save" class="primary" disabled>手动保存</button><button id="discard" hidden>放弃改动</button></div>
+</div>
+
+<div class="calendar" tabindex="0" role="region" aria-label="周排班，可横向滚动"><table aria-label="实验员周排班"><thead id="days"></thead><tbody id="roster"></tbody></table></div>
+</main>
+<dialog id="editor">
+<form id="form">
+<h2 id="editor-title">新增安排</h2>
+<div class="pair"><label>实验员<select name="staff" required></select></label><label>PI<select name="pi" required></select></label></div>
+<label>日期<input type="date" name="date" required></label>
+<div class="pair"><label>开始时间<input type="time" name="start" required></label><label>结束时间<input type="time" name="end" required></label></div>
+<label>任务<input name="task" required maxlength="80"></label>
+<p id="error" role="alert"></p>
+<div class="actions"><button type="button" class="delete" id="remove" hidden>删除</button><button type="button" id="cancel">取消</button><button class="primary">完成编辑</button></div>
+</form>
+</dialog>
+<dialog id="manager">
+<form id="people-form">
+<h2>人员管理</h2>
+<label>类别<select name="role"><option value="staff">实验员</option><option value="pi">PI</option></select></label>
+<ul id="people-list" aria-label="当前人员"></ul>
+<label>姓名<input name="name" maxlength="80" required></label>
+<label>管理密码<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+<p id="manage-error" role="status"></p>
+<div id="personnel-actions" class="actions"><button type="button" id="close-manager">关闭</button><button type="submit" value="disable">停用</button><button type="submit" value="enable" class="primary">新增 / 恢复</button></div>
+</form>
+</dialog>
+<script>
+if (window.parent !== window && document.referrer) {
+  const parentOrigin = new URL(document.referrer).origin;
+  const button = document.getElementById('schedule-settings');
+  if (new URL(parentOrigin).hostname === '127.0.0.1') {
+    button.hidden = false;
+    button.onclick = () => window.parent.postMessage('schedule-settings', parentOrigin);
+  }
+}
+let personnel = {staff:[], pi:[]};
+const colors = [['#30765a','#e6f4e9'],['#416aa2','#e8f0fe'],['#946536','#fcf0df'],['#774590','#f3e8f8'],['#28777b','#e2f4f4']];
+const weekdays = ['周一','周二','周三','周四','周五','周六','周日'];
+const endpoint = '/api/schedule';
+const $ = id => document.getElementById(id);
+const dateParts = new Intl.DateTimeFormat('en-US', {
+  timeZone:'Asia/Shanghai', calendar:'gregory', numberingSystem:'latn',
+  year:'numeric', month:'2-digit', day:'2-digit',
+}).formatToParts(new Date());
+const today = ['year','month','day'].map(type => dateParts.find(part => part.type === type).value).join('-');
+
+async function scheduleRequest(options, path = endpoint) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    return await fetch(path, {...options, signal:controller.signal});
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+function addDays(date, days) {
+  const result = new Date(date + 'T00:00:00Z');
+  result.setUTCDate(result.getUTCDate() + days);
+  return result.toISOString().slice(0,10);
+}
+function monday(date) {
+  const weekday = new Date(date + 'T00:00:00Z').getUTCDay();
+  return addDays(date, -((weekday + 6) % 7));
+}
+let week = monday(today);
+let shifts = [];
+let version = null;
+let refreshing = false;
+let saving = false;
+let stale = false;
+let dirty = false;
+let draggedId = null;
+
+function status(message, state = 'ready') {
+  const indicator = $('sync-status');
+  if (indicator.textContent !== message) indicator.textContent = message;
+  indicator.dataset.state = state;
+}
+const dragType = 'application/x-lab-schedule-id';
+
+function findConflict(item, candidates) {
+  return candidates.find(entry => entry.staff === item.staff && entry.date === item.date &&
+    item.start < entry.end && entry.start < item.end);
+}
+
+function acceptDrop(event, cell, person, date) {
+  event.preventDefault();
+  cell.classList.remove('drop-target');
+  if (!draggedId || saving || stale || event.dataTransfer.getData(dragType) !== draggedId) return;
+  const current = shifts.find(item => item.id === draggedId);
+  if (!current || (current.staff === person && current.date === date)) return;
+  const moved = {...current, staff:person, date};
+  const conflict = findConflict(moved, shifts.filter(item => item.id !== current.id));
+  if (conflict) {
+    status('未移动：与 ' + conflict.start + '–' + conflict.end + ' 的「' + conflict.task + '」重叠。', 'error');
+    return;
+  }
+  draggedId = null;
+  stage(shifts.map(item => item.id === current.id ? moved : item));
+  render();
+}
+
+function setDirty(value) {
+  dirty = value;
+  $('manual-save').disabled = !dirty || saving || stale;
+  $('discard').hidden = !dirty;
+  $('discard').disabled = saving;
+}
+
+function stage(next) {
+  shifts = next;
+  setDirty(true);
+  status(stale ? '共享排班已更新，请放弃本次改动后重新编辑。' : '有未保存改动，请点右上角「手动保存」。', stale ? 'error' : 'dirty');
+}
+
+async function refresh() {
+  if (refreshing || saving || draggedId || $('editor').open) return;
+  refreshing = true;
+  const requestedVersion = version;
+  try {
+    const response = await scheduleRequest({cache:'no-store'});
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    if (saving || draggedId || version !== requestedVersion || $('editor').open) return;
+    const rosterChanged = JSON.stringify(personnel) !== JSON.stringify(data.personnel);
+    if (rosterChanged) updateRoster(data.personnel);
+    if (dirty) {
+      if (rosterChanged) render();
+      if (version !== data.version) {
+        stale = true;
+        setDirty(true);
+        status('共享排班已更新，请放弃本次改动后重新编辑。', 'error');
+      }
+      return;
+    }
+    const changed = version !== data.version;
+    version = data.version;
+    shifts = data.shifts;
+    if (changed || $('sync-status').dataset.state === 'error') status('已同步 · 每 30 秒自动检查');
+    if (changed || rosterChanged) render();
+  } catch {
+    status('暂时无法连接共享排班，页面将自动重试。', 'error');
+  } finally {
+    refreshing = false;
+  }
+}
+let editing = null;
+const form = $('form');
+const fields = form.elements;
+const activeNames = role => personnel[role].filter(person => person.active).map(person => person.name);
+function updateRoster(next) {
+  personnel = next;
+  const filter = $('filter');
+  const selected = filter.value;
+  const names = personnel.pi.map(person => person.name);
+  filter.replaceChildren(new Option('全部 PI',''), ...names.map(name => new Option(name,name)));
+  filter.value = names.includes(selected) ? selected : '';
+}
+const peopleForm = $('people-form');
+const peopleFields = peopleForm.elements;
+function showPeople() {
+  const list = $('people-list');
+  list.replaceChildren(...personnel[peopleFields.role.value].map(person => {
+    const row = element('li','');
+    const button = element('button',person.name + (person.active ? '' : '（已停用）'));
+    button.type = 'button';
+    button.onclick = () => { peopleFields.name.value = person.name; };
+    row.append(button);
+    return row;
+  }));
+}
+$('manage').onclick = () => {
+  if (!version) { refresh(); return; }
+  showPeople();
+  $('manage-error').textContent = '';
+  $('manager').showModal();
+};
+$('close-manager').onclick = () => $('manager').close();
+$('manager').addEventListener('close', () => { peopleFields.password.value = ''; });
+peopleFields.role.onchange = () => { peopleFields.name.value = ''; showPeople(); };
+peopleForm.onsubmit = async event => {
+  event.preventDefault();
+  const action = event.submitter;
+  if (!action || action.disabled) return;
+  const buttons = [...peopleForm.querySelectorAll('button[type=submit]')];
+  buttons.forEach(button => button.disabled = true);
+  try {
+    const payload = Object.fromEntries(new FormData(peopleForm));
+    const response = await scheduleRequest({
+      method:'PUT', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({...payload, active:action.value === 'enable'}),
+    }, '/api/personnel');
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    updateRoster(data.personnel);
+    showPeople();
+    render();
+    peopleFields.name.value = '';
+    $('manage-error').textContent = '名单已保存。';
+  } catch(error) {
+    $('manage-error').textContent = error.message || '暂时无法保存名单。';
+  } finally {
+    peopleFields.password.value = '';
+    buttons.forEach(button => button.disabled = false);
+  }
+};
+function element(tag, value, className) {
+  const node = document.createElement(tag);
+  node.textContent = value;
+  if (className) node.className = className;
+  return node;
+}
+function render() {
+  const dates = weekdays.map((_,index) => addDays(week,index));
+  $('range').textContent = week.replaceAll('-','.') + ' – ' + dates[6].slice(5).replace('-','.');
+  const header = document.createElement('tr');
+  header.append(element('th','实验员'));
+  dates.forEach((date,index) => {
+    const cell = element('th',weekdays[index],date === today ? 'today' : '');
+    cell.append(element('b',date.slice(8))); header.append(cell);
+  });
+  $('days').replaceChildren(header);
+  const selected = $('filter').value;
+  const visible = shifts.filter(item => dates.includes(item.date) && (!selected || selected === item.pi));
+  $('roster').replaceChildren();
+  for (const {name:person,active} of personnel.staff.filter(entry => entry.active || shifts.some(item => item.staff === entry.name)).sort((a,b) => a.name.localeCompare(b.name,'en',{sensitivity:'base'}))) {
+    const row = document.createElement('tr');
+    const label = element('th',person + (active ? '' : '（已停用）')); label.scope = 'row'; row.append(label);
+    dates.forEach((date,index) => {
+      const cell = element('td','',date === today ? 'today-column' : index > 4 ? 'weekend' : '');
+      const entries = visible.filter(item => item.date === date && item.staff === person)
+        .sort((a,b) => a.start.localeCompare(b.start));
+      for (const item of entries) {
+        const button = element('button','','shift');
+        const [accent,background] = colors[personnel.pi.findIndex(person => person.name === item.pi) % colors.length] || colors[0];
+        button.style.setProperty('--accent',accent); button.style.setProperty('--card',background);
+        button.append(element('small',item.start + '–' + item.end),element('strong',item.task),element('small',item.pi));
+        button.draggable = true;
+        button.title = '拖动可更换日期或实验员；点击可编辑';
+        button.ondragstart = event => {
+          if (saving || stale || !version) {
+            event.preventDefault();
+            return;
+          }
+          draggedId = item.id;
+          event.dataTransfer.setData(dragType, item.id);
+          event.dataTransfer.effectAllowed = 'move';
+          button.classList.add('dragging');
+        };
+        button.ondragend = () => {
+          draggedId = null;
+          button.classList.remove('dragging');
+          document.querySelectorAll('.drop-target').forEach(target => target.classList.remove('drop-target'));
+        };
+        button.onclick = () => edit(item);
+        cell.append(button);
+      }
+      if (active) cell.ondragover = event => {
+        if (!draggedId || saving || stale) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        cell.classList.add('drop-target');
+      };
+      cell.ondragleave = event => {
+        if (!cell.contains(event.relatedTarget)) cell.classList.remove('drop-target');
+      };
+      if (active) cell.ondrop = event => acceptDrop(event,cell,person,date);
+      const add = element('button','＋','add');
+      add.setAttribute('aria-label',person + ' ' + date + ' 新增安排');
+      add.onclick = () => edit(null,person,date); if (active) cell.append(add); row.append(cell);
+    });
+    $('roster').append(row);
+  }
+
+}
+function edit(item, person = activeNames('staff')[0], date = today >= week && today <= addDays(week,6) ? today : week) {
+  if (saving) return;
+  if (!version) {
+    refresh();
+    return;
+  }
+  editing = item?.id ?? null;
+  const defaults = item ?? {staff:person,date,pi:activeNames('pi').includes($('filter').value) ? $('filter').value : activeNames('pi')[0],start:'09:00',end:'11:00',task:''};
+  for (const role of ['staff','pi']) {
+    const names = activeNames(role);
+    if (item && !names.includes(item[role])) names.push(item[role]);
+    if (!names.length) {
+      status('请先在人员管理中添加实验员和 PI。', 'error');
+      return;
+    }
+    fields[role].replaceChildren(...names.map(name => new Option(name,name)));
+  }
+  for (const name of ['staff','date','pi','start','end','task']) fields[name].value = defaults[name];
+  $('editor-title').textContent = item ? '修改安排' : '新增安排';
+  $('remove').hidden = !item;
+  $('error').textContent = '';
+  $('editor').showModal();
+}
+async function save() {
+  if (saving || stale || !dirty) return;
+  saving = true;
+  setDirty(true);
+  status('正在保存…', 'saving');
+  try {
+    const response = await scheduleRequest({
+      method:'PUT',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({version, shifts}),
+    });
+    if (response.status === 409) {
+      stale = true;
+      status('共享排班已更新，请放弃本次改动后重新编辑。', 'error');
+      return;
+    }
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    version = data.version;
+    shifts = data.shifts;
+    setDirty(false);
+    status('已保存到共享盘', 'ready');
+    render();
+  } catch {
+    status('未能确认保存，可重试或放弃改动后查看共享排班。', 'error');
+  } finally {
+    saving = false;
+    setDirty(dirty);
+  }
+}
+$('manual-save').onclick = save;
+$('discard').onclick = () => {
+  if (saving || !confirm('放弃当前未保存的改动？')) return;
+  shifts = [];
+  version = null;
+  stale = false;
+  setDirty(false);
+  render();
+  refresh();
+};
+window.addEventListener('beforeunload', event => {
+  if (!dirty) return;
+  event.preventDefault();
+  event.returnValue = '';
+});
+form.onsubmit = event => {
+  event.preventDefault();
+  const item = Object.fromEntries(new FormData(form));
+  item.id = editing ?? (globalThis.crypto?.randomUUID?.() || Date.now() + '-' + Math.random());
+  item.task = item.task.trim();
+  if (!item.task || item.start >= item.end) {
+    $('error').textContent = !item.task ? '请输入任务。' : '结束时间必须晚于开始时间。';
+    return;
+  }
+  const others = shifts.filter(entry => entry.id !== editing);
+  const conflict = findConflict(item, others);
+  if (conflict) {
+    $('error').textContent = '与 ' + conflict.start + '–' + conflict.end + ' 的「' + conflict.task + '」重叠。';
+    return;
+  }
+  stage([...others,item]);
+  week = monday(item.date);
+  if ($('filter').value && $('filter').value !== item.pi) $('filter').value = item.pi;
+  $('editor').close(); render();
+};
+$('remove').onclick = async () => {
+  if (confirm('删除这条安排？')) {
+    stage(shifts.filter(entry => entry.id !== editing));
+    $('editor').close(); render();
+  }
+};
+$('cancel').onclick = () => $('editor').close();
+$('filter').onchange = render;
+$('new').onclick = () => edit(null);
+$('prev').onclick = () => { week = addDays(week,-7); render(); };
+$('next').onclick = () => { week = addDays(week,7); render(); };
+$('current').onclick = () => { week = monday(today); render(); };
+$('editor').addEventListener('cancel', event => { if (saving) event.preventDefault(); });
+$('editor').addEventListener('close', refresh);
+window.addEventListener('focus', refresh);
+setInterval(refresh, 30000);
+refresh();
+render();
+</script>
+</html>
