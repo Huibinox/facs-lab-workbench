@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "Samples"))
-from desktop_workbench import find_edge
+import shutil
 from stability96_web import make_server as make_samples
 from stability96 import atomic_json
 from folder_picker import choose
@@ -113,6 +113,19 @@ class Hub(BaseHTTPRequestHandler):
         self.wfile.write(page)
 
 
+def find_chrome():
+    executable = shutil.which("chrome")
+    if executable:
+        return Path(executable)
+    for key in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        directory = os.environ.get(key)
+        if directory:
+            executable = Path(directory) / "Google" / "Chrome" / "Application" / "chrome.exe"
+            if executable.is_file():
+                return executable
+    return None
+
+
 def window_geometry():
     from ctypes import byref, windll
     from ctypes.wintypes import RECT
@@ -127,7 +140,7 @@ def window_geometry():
     return [f"--window-size={width},{height}", f"--window-position={x},{y}"]
 
 
-def run_window(edge, hub, samples, schedule):
+def run_window(chrome, hub, samples, schedule):
     template = (ROOT / "hub.html").read_text(encoding="utf-8")
     hub.page = template.replace("{{SAMPLES}}", str(samples.server_port)).replace(
         "{{SCHEDULE}}", str(schedule.server_port)).encode()
@@ -141,7 +154,7 @@ def run_window(edge, hub, samples, schedule):
     try:
         with tempfile.TemporaryDirectory(prefix="facs-lab-window-", ignore_cleanup_errors=True) as profile:
             return subprocess.run([
-                str(edge), f"--app=http://127.0.0.1:{hub.server_port}/",
+                str(chrome), f"--app=http://127.0.0.1:{hub.server_port}/",
                 *window_geometry(),
                 f"--user-data-dir={profile}", "--no-first-run",
                 "--no-default-browser-check", "--disable-background-mode",
@@ -155,14 +168,14 @@ def run_window(edge, hub, samples, schedule):
 
 
 def main():
-    edge = find_edge()
-    if edge is None:
-        print("Microsoft Edge is required to open FACS Lab Workbench.")
+    chrome = find_chrome()
+    if chrome is None:
+        print("Google Chrome is required to open FACS Lab Workbench.")
         return 1
     make_schedule = runpy.run_path(str(ROOT / "Schedule" / "schedule.py"))["make_server"]
     with ThreadingHTTPServer(("127.0.0.1", 0), Hub) as hub, make_samples() as samples:
         with make_schedule(schedule_root() / "data") as schedule:
-            return run_window(edge, hub, samples, schedule)
+            return run_window(chrome, hub, samples, schedule)
 
 
 if __name__ == "__main__":

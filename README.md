@@ -1,6 +1,6 @@
 # FACS Lab Workbench v7
 
-解压到新文件夹，双击 Start-Workbench.bat。需要 Windows、Microsoft Edge、Python 3.10+；依赖见 app/Samples/requirements.txt。缺依赖时运行 py -3 -m pip install -r app/Samples/requirements.txt。
+解压到新文件夹，双击 Start-Workbench.bat。需要 Windows、Google Chrome、Python 3.10+；依赖见 app/Samples/requirements.txt。缺依赖时运行 py -3 -m pip install -r app/Samples/requirements.txt。
 
 四个工具：Sample Management、Lab Schedule、Assay File Library、PDF Tools。统一标题、紫色操作按钮、灰白底色、对话框和键盘焦点。96h 装饰图标已移除。Lab Schedule 的人员管理和共享设置位于标题右侧；30 秒同步、拖动排班和手动保存保持原样。
 
@@ -73,3 +73,7 @@ GitHub 版首次使用人员管理前，请运行 `py -3 app/Schedule/set_passwo
 
 ## Team Tasks
 最后一个标签页是共享待办。首次在共享设置选择本机姓名和待办共享文件夹，大家选择同一文件夹。实验员和 PI 都可以作为分配对象，General 为公共事项，出现在所有人的我的待办中。可新增、完成、恢复，保留提出人、完成人和完成时间，每30秒同步。姓名用于记录操作，所有人均可查看和完成任务。界面和冲突处理已使用本机隔离文件夹验证，公司共享盘并发仍需现场确认。
+
+
+## v10.1 Chrome
+工作台主入口改用 Google Chrome 独立窗口，需要本机已有 Chrome。保留横向窗口和隔离浏览器配置。
