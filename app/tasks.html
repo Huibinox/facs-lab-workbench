@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Team Tasks</title>
+<style>
+body{margin:0} .toolbar,.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.toolbar{justify-content:space-between}.tabs{display:flex;gap:4px}.tabs button{border-color:transparent}.tabs button[aria-pressed=true]{background:#ede9fa;color:#433182}.table{overflow:auto}table{border-collapse:collapse;width:100%;min-width:940px;text-align:left}th,td{border-top:1px solid var(--line);padding:16px 18px;vertical-align:middle}th{font-size:12px}td small{display:block;color:var(--muted);margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere}.task-title{font-weight:600}.task-due{font-variant-numeric:tabular-nums;white-space:nowrap}.late{color:#963c37}.done .task-title{color:var(--muted)}dialog{width:min(540px,calc(100% - 24px))}form label{display:grid;gap:7px;margin:14px 0}textarea{font:inherit;padding:10px;border:1px solid #ddd9e9;border-radius:8px;resize:vertical;min-height:90px}dialog input,dialog select{width:100%}.actions{justify-content:flex-end}.empty{text-align:center}.error{color:#963c37}#message{min-height:20px;color:var(--muted)}
+</style>
+<header><div class="page-heading"><h1>Team Tasks</h1><div class="actions"><button id="settings">共享设置</button><button id="add">新增待办</button></div></div></header>
+<main class="wrap"><section class="panel"><div class="toolbar"><div class="toolbar-heading"><div class="tabs" aria-label="待办筛选"><button data-filter="all" aria-pressed="true">全部待办</button><button data-filter="mine" aria-pressed="false">我的待办</button><button data-filter="done" aria-pressed="false">已完成</button></div><p id="connection" class="connection-badge" role="status">共享盘未连接</p></div><div class="actions"><select id="assignee-filter" aria-label="按分配对象筛选"><option value="">全部对象</option></select><button id="refresh">刷新</button></div></div><div class="table" tabindex="0" aria-label="待办清单，可横向滚动"><table><thead><tr><th>完成</th><th>待办事项</th><th>提出人</th><th>分配给</th><th>截止日期</th><th>状态</th></tr></thead><tbody id="rows"></tbody></table></div></section><p id="message" role="status"></p></main>
+<dialog id="setup"><form id="setup-form"><h2>共享设置</h2><label>我的姓名<input name="actor" list="people" maxlength="80" required></label><datalist id="people"></datalist><label>待办共享文件夹<input name="folder" required></label><button type="button" id="browse">浏览文件夹…</button><p>General 是团队公共待办，会同时出现在每个人的“我的待办”中。姓名用于记录操作，大家都能查看和完成事项。</p><p id="setup-error" role="alert"></p><div class="actions"><button type="button" data-close>取消</button><button type="submit">连接共享盘</button></div></form></dialog>
+<dialog id="editor"><form id="task-form"><h2>新增待办</h2><label>待办事项<input name="title" maxlength="200" required></label><label>分配给<select name="assignee" required></select></label><label>截止日期<input name="due" type="date"></label><label>备注<textarea name="note" maxlength="2000"></textarea></label><p id="edit-error" role="alert"></p><div class="actions"><button type="button" data-close>取消</button><button type="submit">保存待办</button></div></form></dialog>
+<script>
+const get = id => document.getElementById(id);
+let state = {settings:{},tasks:[],assignees:[],people:[]}, filter = 'all', busy = false;
+function node(tag, text='') { const element=document.createElement(tag);element.textContent=text;return element; }
+async function api(path, data) {
+  const response=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const result=await response.json();if(!response.ok)throw new Error(result.error);return result;
+}
+function today() {
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
+  return parts.year+'-'+parts.month+'-'+parts.day;
+}
+function render() {
+  const rows=get('rows');rows.replaceChildren();
+  const tasks=state.tasks.filter(task=>filter==='done'?task.completed:!task.completed)
+    .filter(task=>filter!=='mine'||task.assignee===state.settings.actor||task.assignee==='General')
+    .filter(task=>!get('assignee-filter').value||task.assignee===get('assignee-filter').value)
+    .sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||b.created.localeCompare(a.created));
+  for(const task of tasks) {
+    const row=node('tr');row.classList.toggle('done',task.completed);
+    const checkCell=node('td'),check=document.createElement('input');check.type='checkbox';check.checked=task.completed;check.disabled=busy;check.setAttribute('aria-label',(task.completed?'恢复待办 ':'完成 ')+task.title);
+    check.onchange=async()=>{
+      busy=true;render();
+      try{state=await api('/api/tasks/action',{kind:'complete',id:task.id,revision:task.revision,completed:check.checked});get('message').textContent=check.checked?'已完成待办。':'已恢复待办。';}
+      catch(error){get('message').textContent=error.message;await refresh();}
+      finally{busy=false;render();}
+    };
+    checkCell.append(check);const title=node('td');title.append(node('span',task.title));title.firstChild.className='task-title';if(task.note)title.append(node('small',task.note));
+    const due=node('td',task.due||'—');due.className='task-due';const overdue=!task.completed&&task.due&&task.due<today();due.classList.toggle('late',!!overdue);
+    const status=node('td',task.completed?'已完成':overdue?'已逾期':'待处理');if(task.completed)status.append(node('small',task.completed_by+' · '+new Date(task.completed_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})));
+    row.append(checkCell,title,node('td',task.creator),node('td',task.assignee),due,status);rows.append(row);
+  }
+  if(!tasks.length){const row=node('tr'),cell=node('td',state.settings.folder?'暂无待办。':'先通过共享设置连接待办文件夹。');cell.colSpan=6;cell.className='empty';row.append(cell);rows.append(row);}
+  get('add').disabled=!state.settings.folder||busy;
+}
+function accept(data) {
+  state=data;const selected=get('assignee-filter').value;
+  get('assignee-filter').replaceChildren(new Option('全部对象',''),...state.assignees.map(name=>new Option(name,name)));get('assignee-filter').value=selected;
+  get('connection').textContent=state.settings.folder?'已连接 · '+state.settings.actor+' · 每 30 秒同步':'共享盘未连接';get('connection').title=state.settings.folder||'';render();
+}
+async function refresh() {
+  try{accept(await api('/api/tasks'));}
+  catch(error){get('connection').textContent='同步失败 · 稍后自动重试';get('message').textContent=error.message;}
+}
+get('settings').onclick=()=>{
+  const form=get('setup-form');form.elements.actor.value=state.settings.actor||'';form.elements.folder.value=state.settings.folder||'';
+  get('people').replaceChildren(...state.people.map(name=>new Option(name,name)));get('setup-error').textContent='';get('setup').showModal();
+};
+get('browse').onclick=async()=>{
+  try{const result=await api('/api/browse',{initial:get('setup-form').elements.folder.value});if(result.path)get('setup-form').elements.folder.value=result.path;}
+  catch(error){get('setup-error').textContent=error.message;}
+};
+get('add').onclick=()=>{get('task-form').reset();get('task-form').elements.assignee.replaceChildren(...state.assignees.map(name=>new Option(name,name)));get('edit-error').textContent='';get('editor').showModal();};
+for(const [id,path,errorId] of [['setup-form','/api/tasks/settings','setup-error'],['task-form','/api/tasks/action','edit-error']]) {
+  get(id).onsubmit=async event=>{
+    event.preventDefault();const button=event.submitter;button.disabled=true;
+    try{accept(await api(path,{kind:'create',...Object.fromEntries(new FormData(event.target))}));event.target.closest('dialog').close();get('message').textContent='已保存。';}
+    catch(error){get(errorId).textContent=error.message;}finally{button.disabled=false;}
+  };
+}
+document.querySelectorAll('[data-close]').forEach(button=>button.onclick=()=>button.closest('dialog').close());
+document.querySelectorAll('[data-filter]').forEach(button=>button.onclick=()=>{filter=button.dataset.filter;document.querySelectorAll('[data-filter]').forEach(other=>other.setAttribute('aria-pressed',String(other===button)));render();});
+get('assignee-filter').onchange=render;get('refresh').onclick=refresh;refresh();setInterval(()=>{if(!busy)refresh();},30000);
+</script></html>

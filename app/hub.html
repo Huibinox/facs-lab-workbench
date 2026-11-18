@@ -24,11 +24,11 @@ dialog button:hover{background:#ede9fa}
 <header class="app-nav"><strong>FACS Lab Workbench</strong><nav aria-label="切换工作台">
 <button id="samples-button" type="button" aria-controls="samples" aria-pressed="true">Sample Management</button>
 <button id="schedule-button" type="button" aria-controls="schedule" aria-pressed="false">Lab Schedule</button>
-<button id="assay-button" type="button" aria-controls="assay" aria-pressed="false">Assay File Library</button><button id="pdf-button" type="button" aria-controls="pdf" aria-pressed="false">PDF Tools</button></nav></header>
+<button id="assay-button" type="button" aria-controls="assay" aria-pressed="false">Assay File Library</button><button id="pdf-button" type="button" aria-controls="pdf" aria-pressed="false">PDF Tools</button><button id="tasks-button" type="button" aria-controls="tasks" aria-pressed="false">Team Tasks</button></nav></header>
 <main class="hub-main">
 <iframe id="samples" title="样本稳定期" src="http://127.0.0.1:{{SAMPLES}}/"></iframe>
 <iframe id="schedule" title="FACS Lab Schedule" data-src="http://127.0.0.1:{{SCHEDULE}}/" hidden></iframe>
-<iframe id="assay" title="Assay File Library" data-src="/assay" hidden></iframe><iframe id="pdf" title="PDF 批量打印" data-src="/pdf" hidden></iframe></main>
+<iframe id="assay" title="Assay File Library" data-src="/assay" hidden></iframe><iframe id="pdf" title="PDF 批量打印" data-src="/pdf" hidden></iframe><iframe id="tasks" title="Team Tasks" data-src="/tasks" hidden></iframe></main>
 <dialog id="storage-dialog">
   <form id="storage-form">
     <h2>排班共享目录</h2>
@@ -79,9 +79,9 @@ storageForm.onsubmit = event => {
     get('storage-message').textContent = '目录已保存。关闭工作台后重新启动即可切换。';
   });
 };
-for (const name of ['samples','schedule','assay','pdf']) {
+for (const name of ['samples','schedule','assay','pdf','tasks']) {
   document.getElementById(name+'-button').addEventListener('click', () => {
-    for (const panel of ['samples','schedule','assay','pdf']) {
+    for (const panel of ['samples','schedule','assay','pdf','tasks']) {
       const active=panel===name, frame=document.getElementById(panel);
       if(active && !frame.hasAttribute('src')) frame.src=frame.dataset.src;
       frame.hidden=!active;
