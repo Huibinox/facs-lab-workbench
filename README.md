@@ -1,41 +1,53 @@
 # FACS Lab Workbench v7
 
-解压到新文件夹，双击 Start-Workbench.bat。需要 Windows、Google Chrome、Python 3.10+；依赖见 app/Samples/requirements.txt。缺依赖时运行 py -3 -m pip install -r app/Samples/requirements.txt。
+Extract the package into a new folder and double-click `Start-Workbench.bat`. Requires Windows, Google Chrome, and Python 3.10+. Dependencies are listed in `app/Samples/requirements.txt`. Install missing dependencies with:
 
-四个工具：Sample Management、Lab Schedule、Assay File Library、PDF Tools。统一标题、紫色操作按钮、灰白底色、对话框和键盘焦点。96h 装饰图标已移除。Lab Schedule 的人员管理和共享设置位于标题右侧；30 秒同步、拖动排班和手动保存保持原样。
+```powershell
+py -3 -m pip install -r app/Samples/requirements.txt
+```
 
-## 原有资料
+The workbench brings together Sample Management, Lab Schedule, Assay File Library, and PDF Tools, with consistent titles, purple action buttons, grey-and-white backgrounds, dialogs, and keyboard focus styling. The decorative 96h icon has been removed. Lab Schedule places staff management and shared settings to the right of the title; 30-second synchronisation, drag-and-drop scheduling, and manual saving are unchanged.
 
-样本和 Assay 沿用本机已有目录设置。排班若曾选过共享路径，继续沿用；若旧版使用默认 Schedule 目录，首次启动新版后进入 Lab Schedule → 共享设置，浏览并选中旧版的 Schedule 文件夹（包含 data 的上一级），保存后重启。不要选择空目录替代真实排班库。选择目录不会搬动数据。旧版保留，可随时回用。
+The application interface remains unchanged. Chinese labels below identify existing controls and paths.
 
-每位同事在自己的电脑启动共享盘中的工作台。本地服务窗口在使用时保持打开。
+## Existing data
 
-## PDF 操作
+Sample Management and Assay File Library reuse the directory settings already saved on the computer. Lab Schedule also reuses a previously selected shared path. If an older version used the default Schedule directory, open Lab Schedule → Shared Settings (`共享设置`) after launching the new version. Browse to the old Schedule folder—the parent folder containing `data`—save, and restart.
 
-1. 浏览文件夹、扫描 PDF、勾选文件。
-2. 只检查：验证文件可读与 PDF 文件头，不检查全部页面。
-3. 逐份预览检查：逐个打开文件，人工检查并关闭后点击继续；不打印。
-4. 逐份检查 · 手动关闭（默认）：打开当前文件 → 人工核对 → 点击开始打印 → 确认入队 → 手动关闭 PDF → 点击继续。大文件建议使用此模式。
-5. 自动连续：逐份提交，不等待人工确认。可勾选“队列处理后自动关闭 PDF（小文件）”；等待对应任务离开打印队列后，只向 Acrobat 发送当前文件的关闭命令。关闭失败会停下后续处理。
-6. 停止后续处理：停止继续提交，不撤回已入队的打印任务。
+Do not replace the actual schedule library with an empty directory. Selecting a folder does not move data. Keep the older version available if you need to return to it.
 
-打印需要 Acrobat Reader 的桌面接口与 Windows 默认实体打印机；自动连续前先打开 Acrobat Reader。入队或离开队列不代表纸张已实际打印完成。手动关闭由使用者确认，程序不检测是否真的关闭。
+Each colleague launches the workbench from the shared drive on their own computer. Keep the local service window open while using it.
 
-## 本轮验证
+## PDF operations
 
-Edge 实际渲染四页、标题布局、设置/人员管理弹窗、窄窗口无页面溢出检查通过。PDF 用隔离模拟测试验证人工确认关卡、重复点击保护、停止、只预览、自动连续、按文件自动关闭。没有调用真实打印机，没有读写真实共享排班或资料库。公司共享盘和 Acrobat 的真实打印及关闭需现场验证。
+1. Browse to folders, scan for PDFs, and select files.
+2. Check Only: checks readability and the PDF header, not every page.
+3. Sequential Preview Check: opens each file for manual review. Close it and click Continue; this mode does not print.
+4. Sequential Check · Manual Close (default): open the current file → review it → click Start Printing → confirm that the job entered the queue → close the PDF manually → click Continue. This mode is recommended for large files.
+5. Automatic Continuous: submits files one at a time without manual confirmation. The optional Close PDF After Queue Processing (Small Files) setting waits for the corresponding job to leave the queue, then sends Acrobat a close command for that file only. If closing fails, further processing stops.
+6. Stop Further Processing: stops additional submissions; jobs already queued are not cancelled.
 
+Printing requires Acrobat Reader's desktop interface and the Windows default physical printer. Open Acrobat Reader before using automatic continuous mode. Entering or leaving the queue does not confirm that physical printing has finished. In manual-close mode, the user confirms closure; the application does not detect whether the file was actually closed.
 
-## v5：整理旧 Assay 库
+## Verification for this update
 
-进入 Assay File Library → 整理旧库：
-1. 浏览选择旧文件夹（递归扫描子文件夹）。
-2. 选择新库的存放位置；必须在旧文件夹外。程序自动创建独立的 Assay Library 日期时间文件夹，不覆盖现有库。
-3. 扫描后核对项目号、名称、日期。修改某行后点“保存核对”。
-4. 点“确认并建立新库”。完成后点“使用这个新库”。建库期间保留启动命令窗口。
+Edge rendering checks passed for all four pages, title layouts, settings/staff dialogs, and narrow windows without page overflow. Isolated PDF simulations checked manual confirmation gates, repeated-click protection, stopping, preview-only mode, continuous processing, and automatic per-file closing.
 
-目录示例：
-Assay Library 日期时间/
+No real printer was used, and no real shared schedule or document library was read or changed. Company shared-drive behaviour and actual Acrobat printing/closing still require on-site verification.
+
+## v5: Organise an older Assay library
+
+Open Assay File Library → Organise Old Library (`整理旧库`):
+
+1. Browse to the old folder. Subfolders are scanned recursively.
+2. Select a destination outside the old folder. The application creates a separate timestamped Assay Library folder without overwriting existing libraries.
+3. After scanning, review project numbers, names, and dates. Click Save Review (`保存核对`) after editing a row.
+4. Click Confirm and Create New Library (`确认并建立新库`). When complete, click Use This New Library (`使用这个新库`). Keep the launcher command window open during creation.
+
+Example structure:
+
+```text
+Assay Library <timestamp>/
   123456-123456-FSA/
     123456-123456-FSA_SA.docx
     123456-123456-FSA_SA_4 samples.docx
@@ -43,37 +55,57 @@ Assay Library 日期时间/
     123456-123456-FSA_Qualification.docx
     123456-123456-FSA_Qualification_QC Blood.docx
     123456-123456-FSA_Qualification_Analyst.docx
-  projects/（程序管理记录和历史快照，需保留）
-  待分类/（无法分类、非 Word 或同名冲突的原始文件）
-  整理清单.json（来源、识别依据、文件校验和、结果）
+  projects/
+  待分类/
+  整理清单.json
+```
 
-SA_SA 统一为 SA；验证归 Qualification，人员验证为 Qualification_Analyst，质控血验证为 Qualification_QC Blood。特殊说明保留，中文“4样本”规范成“4 samples”。分类不明确时不猜测，请在预览中填写。相同项目的同名方法不会互相覆盖；后续冲突文件保留到待分类。
+- `projects/` contains application-managed records and historical snapshots and must be retained.
+- `待分类/` holds unclassified files, non-Word originals, and files with name conflicts.
+- `整理清单.json` records sources, classification evidence, file checksums, and results.
 
-日期读取：.docx 正文、页眉/页脚中的明确有效期标签，以及表格有效期列；支持 YYYY-MM-DD、YYYY/MM/DD、YYYY.MM.DD、YYYY年M月D日。多个候选日期取最早值，保留全部识别依据供人工核对。不是任意格式/图片的 OCR，也不会把文件修改时间当有效期。旧式 .doc 可复制入库，但日期需人工填写。源文件读取失败、扫描后变化、复制校验失败会明确记录；存在失败时不自动切换新库。符号链接和目录联接不遍历。
+SA_SA is normalised to SA. Validation records use Qualification; analyst qualification uses Qualification_Analyst, and QC blood qualification uses Qualification_QC Blood. Additional notes are retained, and the Chinese sample-count label `4样本` becomes `4 samples`. Ambiguous classifications are not guessed; fill them in during preview. Methods with the same name in the same project do not overwrite each other; later conflicting files remain in the unclassified folder.
 
-本轮使用隔离测试文件验证：所有示例命名、日期来源、同名保留、源文件字节不变、旧库扫描/新库复制/接入网页完整流程、非法输入、源文件变化检测。未处理真实公司的旧文件夹。
+Expiry dates are read from explicit expiry labels in DOCX body text, headers/footers, and expiry-date table columns. Supported formats include YYYY-MM-DD, YYYY/MM/DD, YYYY.MM.DD, and Chinese year/month/day notation. If several candidate dates exist, the earliest is selected and all recognition evidence is retained for review.
 
-界面：Sample Management；标题栏按钮全部白底，排班记录数量提示已移除。
+This does not provide OCR for images or arbitrary formats, and file modification times are not treated as expiry dates. Legacy .doc files can be copied into the library, but dates require manual entry. Source read failures, changes after scanning, and copy-verification failures are recorded explicitly. The application does not switch libraries automatically if failures remain. Symbolic links and directory junctions are not traversed.
 
+Isolated tests covered all example naming patterns, date sources, preservation of duplicate names, unchanged source bytes, the full scan/copy/web-connection workflow, invalid input, and source-change detection. No real company archive folder was processed.
 
-## v6：Assay 方法列表
+Interface notes: the sample page is titled Sample Management; title-bar buttons have white backgrounds, and the schedule record-count message has been removed.
 
-方法名称、页数、更新时间、有效期、到期状态、打印分别成列。双击记录或聚焦后按 Enter 打开 Word；末列按钮打印。到期天数按上海日期计算：已过期显示过期天数，今天到期单独提示，5天内红色、30天内黄色，其余绿色；缺失日期显示待填写。
+## v6: Assay method list
 
-页数读取 .docx 文件已保存的 Pages 属性，实际分页以 Word 为准；旧式 .doc 或无页数属性时显示未读取。刷新列表会根据文件变化重新读取元数据。打印会先确认，检查记录版本和文件变化，复制一份到本机临时目录，再请求 Windows 关联的 Word 打印功能；页面不把请求提交等同于实际出纸。
+Method name, page count, update time, expiry date, expiry status, and printing have separate columns. Double-click a record or focus it and press Enter to open Word. The last-column button prints.
 
-验证：使用合成 Word 文件在 Edge 检查四种到期状态、页数、双击打开、Enter 打开、打印按钮调用、打印副本字节一致及过期版本拒绝。系统打开/打印动作在测试中使用模拟，没有向真实打印机发送任务。
+Days to expiry use the Shanghai calendar date. Expired records show days overdue; records expiring today have a separate message. Dates within 5 days are red, within 30 days yellow, and later dates green. Missing dates are marked for entry.
 
+DOCX page counts come from the saved Pages property; actual pagination is determined by Word. Legacy .doc files and files without that property show the page count as unavailable. Refreshing the list rereads metadata when files change.
 
-## v7：连接状态位置
-样本连接状态移至已过期标签右侧；Assay 连接状态移至项目与 Word 记录标题右侧，均使用排班式浅紫状态标签。Assay 完整路径保留在状态悬停提示和共享设置中。移除双击打开的可见提示，双击和 Enter 打开功能保留。已在 Edge 检查位置、连接状态和窄窗口布局。
+Printing asks for confirmation, checks the record version and file changes, copies the document to the local temporary directory, and requests printing through the Windows Word association. The page does not equate a submitted request with physical output.
 
-GitHub 版首次使用人员管理前，请运行 `py -3 app/Schedule/set_password.py` 在本机设置管理密码。
+Synthetic Word files were used in Edge to check four expiry states, page counts, double-click and Enter opening, print-button calls, identical print-copy bytes, and rejection of stale versions. System open/print actions were simulated; no real printer received jobs.
 
+## v7: Connection status placement
+
+The sample connection status is positioned to the right of the Expired tab. The Assay connection status is to the right of the project/Word-record heading. Both use the same pale-purple status style as Lab Schedule.
+
+The full Assay path remains available in the status tooltip and shared settings. The visible double-click instruction has been removed; double-click and Enter opening still work. Placement, connection states, and narrow-window layouts were checked in Edge.
+
+Before first using staff management in the GitHub version, set the local administrator password:
+
+```powershell
+py -3 app/Schedule/set_password.py
+```
 
 ## Team Tasks
-最后一个标签页是共享待办。首次在共享设置选择本机姓名和待办共享文件夹，大家选择同一文件夹。实验员和 PI 都可以作为分配对象，General 为公共事项，出现在所有人的我的待办中。可新增、完成、恢复，保留提出人、完成人和完成时间，每30秒同步。姓名用于记录操作，所有人均可查看和完成任务。界面和冲突处理已使用本机隔离文件夹验证，公司共享盘并发仍需现场确认。
 
+The last tab contains shared tasks. On first use, choose your local user name and a shared task folder in Shared Settings. Everyone selects the same folder.
 
-## v10.1 Chrome
-工作台主入口改用 Google Chrome 独立窗口，需要本机已有 Chrome。保留横向窗口和隔离浏览器配置。
+Tasks can be assigned to laboratory staff or PIs. General tasks appear in everyone's My Tasks view. Tasks can be created, completed, and reopened, with the requester, completing user, and completion time retained. Synchronisation runs every 30 seconds.
+
+Names identify recorded actions; everyone can view and complete tasks. The interface and conflict handling were checked using isolated local folders. Concurrent use on the company shared drive still requires on-site confirmation.
+
+## v10.1: Chrome
+
+The main launcher now uses a standalone Google Chrome window and requires Chrome to be installed locally. The landscape window layout and isolated browser profile are retained.
