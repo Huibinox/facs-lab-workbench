@@ -4,7 +4,7 @@ import os
 import sys
 import threading
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from folder_picker import choose
@@ -71,7 +71,8 @@ class Assay:
                                 expiry = None
                             self.metadata_cache[key] = (saved_word_pages(path), expiry)
                         pages, expiry = self.metadata_cache[key]
-                        record.update(pages=pages, expiry=record.get('expiry') or expiry,
+                        record.update(updated=datetime.fromtimestamp(stat.st_mtime, timezone(timedelta(hours=8))).strftime('%Y-%m-%d %H:%M'),
+                                      pages=pages, expiry=record.get('expiry') or expiry,
                                       file_signature=signature, missing=False)
                     except OSError:
                         record.update(pages=None, missing=True, file_signature=None)

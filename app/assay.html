@@ -164,12 +164,23 @@ function render(){
   if(!list.children.length){const empty=el('p',library?'没有符合条件的项目。':'先连接 Assay 共享库。');empty.className='empty';list.append(empty);}
   byId('add').disabled=!library;byId('classic').disabled=!library;
 }
+let refreshing=false;
 async function refresh(){
+  if(refreshing)return;
+  refreshing=true;
+  try{
   const data=await api('/api/assay');projects=data.projects;library=data.library;
   byId('location').textContent=library?'共享盘已连接':'共享盘未连接';
   byId('location').title=library||'请通过共享设置选择资料库';
   render();
+  }finally{refreshing=false;}
 }
+function refreshOnReturn(){
+  if(library && !document.querySelector('dialog[open]'))refresh().catch(error=>status(error.message,true));
+}
+window.addEventListener('focus',refreshOnReturn);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshOnReturn();});
+setInterval(refreshOnReturn,30000);
 byId('library-settings').onclick=()=>byId('library-dialog').showModal();
 byId('library-close').onclick=()=>byId('library-dialog').close();
 byId('cancel').onclick=()=>byId('editor').close();
