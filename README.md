@@ -109,3 +109,7 @@ Names identify recorded actions; everyone can view and complete tasks. The inter
 ## v10.1: Chrome
 
 The main launcher now uses a standalone Google Chrome window and requires Chrome to be installed locally. The landscape window layout and isolated browser profile are retained.
+
+
+## v10.3 PDF Tools · SumatraPDF
+PDF Tools 改用 folder-pdf-printer v1.0.0 的逐份 SumatraPDF 命令行打印流程。首次点打印设置，浏览选择已有 SumatraPDF.exe 并保存，每台电脑各自记住路径。选择 PDF 文件夹可点浏览，也可粘贴路径。支持指定打印机、份数、单双面、颜色、纸张、缩放、试运行、停止后续任务，日志位于本机 LOCALAPPDATA/FACS Lab Workbench。超时或失败后暂停后续打印，请先核对队列再决定是否重试。程序包不含 SumatraPDF。已做模拟测试，真实打印需现场确认。

@@ -62,87 +62,31 @@ dialog input{min-width:0;width:100%}.actions{justify-content:flex-end}.empty{tex
 .project li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0}
 .project li span{overflow-wrap:anywhere}
 #status{margin:12px 2px;color:#54516a;overflow-wrap:anywhere}
-td{overflow-wrap:anywhere}</style><header><div class="page-heading"><h1>PDF Tools</h1><div class="actions"><button id="review">逐份预览检查</button></div></div></header>
-<main class="wrap"><section id="review-bar" class="review-bar" hidden><div><strong id="review-title"></strong><p id="review-help"></p></div><div class="actions"><button id="continue" class="primary">已关闭，继续下一份</button></div></section>
-  <section class="panel">
-    <div class="path-row"><label for="folder">PDF 文件夹</label><input id="folder" type="text" spellcheck="false"><button id="browse">浏览文件夹…</button><label><input id="recursive" type="checkbox">包含子文件夹</label><button id="scan" class="primary">扫描 PDF</button></div>
-<fieldset class="mode-options"><legend>打印方式</legend><label><input type="radio" name="handling" value="auto">自动连续</label><label><input type="radio" name="handling" value="manual" checked>逐份检查 · 手动关闭</label><label><input id="auto-close" type="checkbox" disabled>队列处理后自动关闭 PDF（小文件）</label></fieldset><p class="mode-help">大文件：打开后先核对，确认再打印；入队后手动关闭当前 PDF，再点击继续。自动连续适合小文件，不等待手动确认。</p>
-    <div class="toolbar"><h2 class="section-title" id="selection">未选择文件</h2><div class="actions"><button id="check">只检查</button><button id="print" class="primary">确认打印</button><button id="stop" hidden>停止后续处理</button></div></div>
-    <div class="table" tabindex="0" aria-label="PDF 队列"><table><thead><tr><th class="check"><input id="all" type="checkbox" aria-label="选择全部文件"></th><th>文件</th><th>处理状态</th></tr></thead><tbody id="rows"></tbody></table></div>
-  </section><p id="status" role="status"></p>
-</main><script>
-const byId = id => document.getElementById(id);
-function el(tag,text=''){const node=document.createElement(tag);node.textContent=text;return node;}
-function status(text,error=false){const node=byId('status');node.textContent=text;node.classList.toggle('error',error);}
-function button(label,fn){const node=el('button',label);node.type='button';node.onclick=fn;return node;}
-async function api(path,data){
-  const response=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-  const result=await response.json();
-  if(!response.ok)throw new Error(result.error);
-  return result;
-}
-async function action(event,fn,label='正在处理…'){
-  const target=event?.currentTarget;
-  if(target)target.disabled=true;
-  status(label);
-  try{await fn();}catch(error){status(error.message,true);}
-  finally{if(target)target.disabled=false;}
-}
-byId('browse').onclick=event=>action(event,async()=>{
-  const result=await api('/api/browse',{initial:byId('folder').value});
-  if(result.path)byId('folder').value=result.path;
-  status('');
-},'正在选择文件夹…');
-let queue={rows:[],running:false,scan:0}, selected=new Set(), last='';
-function buttons(){
-  byId('selection').textContent='已选 '+selected.size+' / '+queue.rows.length+' 份';
-  byId('all').checked=queue.rows.length>0&&selected.size===queue.rows.length;
-  byId('all').indeterminate=selected.size>0&&!byId('all').checked;
-  byId('all').disabled=queue.running||!queue.rows.length;
-  byId('check').disabled=byId('print').disabled=queue.running||!selected.size;
-  byId('scan').disabled=queue.running;
-  byId('review').disabled=queue.running||!selected.size;
-  document.querySelectorAll('[name=handling]').forEach(n=>n.disabled=queue.running);
-  byId('auto-close').disabled=queue.running||document.querySelector('[name=handling]:checked').value!=='auto';
-  const waiting=queue.waiting;byId('review-bar').hidden=!waiting;
-  if(waiting){byId('review-title').textContent=waiting.name;byId('review-help').textContent=waiting.message;byId('continue').textContent=waiting.stage==='ready'?'核对完成，开始打印':'已关闭，继续下一份';}
-  byId('stop').hidden=!queue.running;
-}
-function update(data){
-  if(data.scan!==queue.scan)selected.clear();
-  queue=data;
-  const fingerprint=JSON.stringify(data);
-  if(fingerprint!==last){last=fingerprint;render();if(data.message)status(data.message);}
-}
+td{overflow-wrap:anywhere}</style><header><div class="page-heading"><h1>PDF Tools</h1><div class="actions"><button id="engine-open">打印设置</button></div></div></header>
+<main class="wrap"><section class="panel">
+<div class="path-row"><label for="folder">PDF 文件夹</label><input id="folder" type="text"><button id="browse">浏览文件夹…</button><label><input id="recursive" type="checkbox">包含子文件夹</label><button id="scan">扫描 PDF</button></div>
+<div class="path-row"><label for="printer">打印机</label><select id="printer"></select><button id="printers">刷新打印机</button><label>份数 <input id="copies" type="number" min="1" max="999" value="1" style="width:80px"></label><select id="duplex" aria-label="单双面"><option value="">驱动默认单双面</option value="simplex">单面</option><option value="duplexlong">双面长边</option><option value="duplexshort">双面短边</option></select><select id="color" aria-label="颜色"><option value="">驱动默认颜色</option><option value="monochrome">黑白</option><option value="color">彩色</option></select><select id="paper" aria-label="纸张"><option value="">驱动默认纸张</option><option>A4</option><option>A3</option><option>Letter</option></select><select id="scale" aria-label="缩放"><option value="shrink">缩小超大页面</option><option value="fit">适合纸张</option><option value="noscale">实际大小</option></select></div>
+<div class="toolbar"><h2 class="section-title" id="selection">未选择文件</h2><div class="actions"><button id="check">试运行</button><button id="print">开始打印</button><button id="stop" hidden>停止后续任务</button></div></div>
+<div class="table"><table><thead><tr><th><input id="all" type="checkbox" aria-label="全选"></th><th>PDF 文件</th><th>所在文件夹</th><th>状态</th></tr></thead><tbody id="rows"></tbody></table></div></section><p id="status" role="status"></p></main>
+<dialog id="engine-dialog"><h2>打印设置</h2><label for="engine">SumatraPDF.exe 路径</label><div class="path-row"><input id="engine" type="text"><button id="engine-browse">浏览…</button></div><p id="engine-status" role="status"></p><div class="actions"><button id="engine-close">关闭</button><button id="engine-save">保存</button></div></dialog>
+<script>
+const get=id=>document.getElementById(id);
+let queue={rows:[],running:false,scan:0},selected=new Set(),last='';
+async function api(path,data){const response=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw new Error(result.error);return result;}
+async function action(fn){try{await fn();}catch(error){get('status').textContent=error.message;get('engine-status').textContent=error.message;}}
 function render(){
-  const table=byId('rows');table.replaceChildren();
-  for(const row of queue.rows){
-    const tr=el('tr'), choose=el('td'), input=document.createElement('input'), file=el('td',row.name);
-    choose.className='check';input.type='checkbox';input.checked=selected.has(row.id);input.disabled=queue.running;
-    input.setAttribute('aria-label','选择 '+row.name);
-    input.onchange=()=>{if(input.checked)selected.add(row.id);else selected.delete(row.id);buttons();};
-    choose.append(input);file.append(el('small',row.path));
-    tr.append(choose,file,el('td',row.status));table.append(tr);
-  }
-  if(!queue.rows.length){const tr=el('tr'), cell=el('td','选择文件夹并扫描 PDF。');cell.colSpan=3;cell.className='empty';tr.append(cell);table.append(tr);}
-  buttons();
+ get('rows').replaceChildren();
+ for(const row of queue.rows){const tr=document.createElement('tr'),td=document.createElement('td'),check=document.createElement('input');check.type='checkbox';check.checked=selected.has(row.id);check.disabled=queue.running;check.setAttribute('aria-label','选择 '+row.name);check.onchange=()=>{check.checked?selected.add(row.id):selected.delete(row.id);controls();};td.append(check);tr.append(td);for(const text of [row.name,row.path.slice(0,-row.name.length),row.status]){const cell=document.createElement('td');cell.textContent=text;tr.append(cell);}get('rows').append(tr);}
+ controls();
 }
-document.querySelectorAll('[name=handling]').forEach(n=>n.onchange=buttons);
-byId('all').onchange=event=>{selected=new Set(event.currentTarget.checked?queue.rows.map(row=>row.id):[]);render();};
-byId('scan').onclick=event=>action(event,async()=>{update(await api('/api/pdf/scan',{folder:byId('folder').value,recursive:byId('recursive').checked}));buttons();},'正在扫描文件夹…');
-async function start(mode){
-  let printer;
-  if(mode==='print'){
-    printer=(await api('/api/pdf/printer')).printer;
-    if(!confirm('向 '+printer+' 提交 '+selected.size+' 份 PDF？')){status('已取消打印。');return;}
-  }
-  update(await api('/api/pdf/start',{mode,ids:[...selected],scan:queue.scan,printer,manual:document.querySelector('[name=handling]:checked').value==='manual',auto_close:byId('auto-close').checked}));
-}
-byId('review').onclick=event=>action(event,()=>start('review')).finally(buttons);
-byId('continue').onclick=event=>action(event,async()=>{update(await api('/api/pdf/continue',{token:queue.waiting.token}));});
-byId('print').onclick=event=>action(event,()=>start('print')).finally(buttons);
-byId('check').onclick=event=>action(event,()=>start('check')).finally(buttons);
-byId('stop').onclick=event=>action(event,async()=>{await api('/api/pdf/stop',{});status('已请求停止。');});
-render();
-setInterval(async()=>{try{update(await api('/api/pdf'));}catch(error){status(error.message,true);}},1000);
+function controls(){get('selection').textContent='已选 '+selected.size+' / '+queue.rows.length+' 份';for(const id of ['scan','browse','engine-open','printer','printers','copies','duplex','color','paper','scale','recursive'])get(id).disabled=queue.running;get('check').disabled=get('print').disabled=queue.running||!selected.size;get('all').disabled=queue.running;get('all').checked=!!queue.rows.length&&selected.size===queue.rows.length;get('all').indeterminate=selected.size>0&&selected.size<queue.rows.length;get('stop').hidden=!queue.running;}
+function update(data){if(data.scan!==queue.scan)selected.clear();queue=data;const stamp=JSON.stringify(data);if(stamp!==last){last=stamp;render();get('status').textContent=data.message;}}
+get('browse').onclick=()=>action(async()=>{const result=await api('/api/browse',{initial:get('folder').value});if(result.path)get('folder').value=result.path;});
+get('scan').onclick=()=>action(async()=>update(await api('/api/pdf/scan',{folder:get('folder').value,recursive:get('recursive').checked})));
+get('all').onchange=()=>{selected=new Set(get('all').checked?queue.rows.map(row=>row.id):[]);render();};
+async function start(mode){const data={mode,ids:[...selected],scan:queue.scan};for(const id of ['printer','copies','duplex','color','paper','scale'])data[id]=get(id).value;if(mode==='print'&&!confirm('向 '+data.printer+' 提交 '+selected.size+' 份文件，每份 '+data.copies+' 份？'))return;update(await api('/api/pdf/start',data));}
+get('check').onclick=()=>action(()=>start('check'));get('print').onclick=()=>action(()=>start('print'));get('stop').onclick=()=>action(async()=>{await api('/api/pdf/stop',{});get('status').textContent='等待当前文件结束，后续文件停止提交。';});
+get('engine-open').onclick=()=>action(async()=>{get('engine').value=(await api('/api/pdf/settings')).engine;get('engine-status').textContent='';get('engine-dialog').showModal();});get('engine-close').onclick=()=>get('engine-dialog').close();get('engine-browse').onclick=()=>action(async()=>{const result=await api('/api/pdf/browse',{});if(result.path)get('engine').value=result.path;});get('engine-save').onclick=()=>action(async()=>{await api('/api/pdf/settings',{engine:get('engine').value});get('engine-status').textContent='已保存。';});
+get('printers').onclick=()=>action(async()=>{const old=get('printer').value,result=await api('/api/pdf/printers');get('printer').replaceChildren(...result.printers.map(name=>new Option(name,name)));if(result.printers.includes(old))get('printer').value=old;});
+render();get('printers').click();setInterval(()=>action(async()=>update(await api('/api/pdf'))),1000);
 </script></html>

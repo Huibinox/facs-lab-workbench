@@ -21,7 +21,9 @@ if __name__ == "__main__":
     root = tk.Tk()
     root.withdraw()
     root.attributes("-topmost", True)
-    if sys.argv[2] == 'word':
+    if sys.argv[2] == 'exe':
+        path = filedialog.askopenfilename(parent=root, title='选择 SumatraPDF.exe', filetypes=[('SumatraPDF', 'SumatraPDF.exe')])
+    elif sys.argv[2] == 'word':
         path = filedialog.askopenfilename(parent=root, title='选择 Word 文件',
                                           filetypes=[('Word', '*.docx *.doc')])
     else:

@@ -17,6 +17,7 @@ from stability96 import atomic_json
 from folder_picker import choose
 from extra_tools import Assay, PdfQueue, pdf
 from team_tasks import TeamTasks
+from sumatra_print import SumatraQueue, printers
 
 SETTINGS = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "FACS Lab Workbench" / "settings.json"
 
@@ -55,6 +56,7 @@ class Hub(BaseHTTPRequestHandler):
                 "/api/assay/organize/build":self.server.assay.organizer.build,
                 "/api/assay/settings":self.server.assay.settings_save,
                 "/api/assay/action":self.server.assay.action,
+                "/api/pdf/settings":self.server.pdf.save_settings,
                 "/api/pdf/scan":self.server.pdf.scan,
                 "/api/pdf/start":self.server.pdf.start,
                 "/api/pdf/continue":self.server.pdf.proceed,
@@ -64,6 +66,8 @@ class Hub(BaseHTTPRequestHandler):
             if self.path == "/api/pdf/stop":
                 self.server.pdf.stop.set()
                 return self.send_json(200, {"ok":True})
+            if self.path == "/api/pdf/browse":
+                return self.send_json(200, {"path":choose(mode="exe")})
             if self.path == "/api/browse":
                 return self.send_json(200, {"path": choose(str(data.get("initial", "")))})
             if self.path == "/api/settings":
@@ -89,6 +93,8 @@ class Hub(BaseHTTPRequestHandler):
             "/api/assay":self.server.assay.listing,
             "/api/assay/organize":self.server.assay.organizer.state,
             "/api/pdf":self.server.pdf.state,
+            "/api/pdf/settings":self.server.pdf.settings,
+            "/api/pdf/printers":lambda: {"printers":printers()},
             "/api/pdf/printer":lambda: {"printer":pdf.default_printer()},
         }
         if self.path in readers:
@@ -146,7 +152,7 @@ def run_window(chrome, hub, samples, schedule):
         "{{SCHEDULE}}", str(schedule.server_port)).encode()
     hub.tasks = TeamTasks(schedule)
     hub.assay = Assay()
-    hub.pdf = PdfQueue()
+    hub.pdf = SumatraQueue()
     services = (hub, samples, schedule)
     threads = [threading.Thread(target=service.serve_forever, daemon=True) for service in services]
     for thread in threads:
