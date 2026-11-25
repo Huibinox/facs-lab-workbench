@@ -70,7 +70,80 @@ body{margin:0}.home{max-width:1360px;margin:auto;padding:28px}header{display:fle
 @media(prefers-reduced-motion:reduce){
  .tile header button,.tile header button:active{transform:none;transition:none}
 }
-</style><div class="home"><header><div><h1>首页</h1><p id="date"></p></div></header><p id="feedback" role="alert"></p><div class="cards" id="cards"></div></div><script>
+
+.home-tools{display:grid;grid-template-columns:minmax(0,1fr) clamp(165px,17%,220px);gap:16px;margin-top:20px;align-items:stretch}
+@media(max-width:800px){.home-tools{grid-template-columns:minmax(0,1fr)}}
+.home-tools > section{min-width:0}
+.cv-card{display:flex;flex-direction:column}.cv-fields{display:grid;gap:8px}.cv-footer{margin-top:auto;padding-top:12px}
+.cv-fields label{display:grid;gap:4px;font-size:12px;min-width:0}
+.cv-fields input{width:100%;box-sizing:border-box;font:inherit;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 30%,transparent);border-radius:6px;padding:7px 8px}
+.cv-result{display:block;min-height:2rem;margin-top:8px;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.cv-note{font-size:12px;margin:4px 0 0}
+.flow-lookup{padding:12px 16px;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:12px}
+.flow-lookup h2{font-size:16px;margin:0 12px 7px 0}
+.flow-axis{position:relative;margin:7px 12px 0;height:43px;border-bottom:1px solid color-mix(in srgb,currentColor 30%,transparent)}
+.flow-tick{position:absolute;bottom:0;transform:translateX(-50%);font-size:11px;padding-bottom:5px}
+.flow-band{position:absolute;height:8px;border-radius:3px;background:var(--band-color);cursor:help}
+.flow-links{display:flex;gap:8px;margin-left:auto;align-items:center;font-size:12px}.flow-links a{color:inherit}
+.flow-controls{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.flow-controls label{display:grid;gap:4px;font-size:12px}
+.flow-controls label:last-child{flex:1;min-width:min(15rem,100%)}
+.flow-controls input,.flow-controls select{font:inherit;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 30%,transparent);border-radius:6px;padding:7px 10px}
+.flow-lookup table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
+.flow-lookup th,.flow-lookup td{text-align:left;padding:5px 8px;border-bottom:1px solid color-mix(in srgb,currentColor 15%,transparent)}
+.flow-table-wrap{overflow-x:auto}.flow-presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}.flow-presets button{font-size:12px;padding:4px 8px;min-height:26px}.flow-lookup td{vertical-align:top}.flow-lookup td div+div{margin-top:4px}
+.flow-note,.flow-status{font-size:12px;margin:8px 0 0}
+.flow-note a{color:inherit;text-decoration:underline}
+</style><div class="home"><header><div><h1>首页</h1><p id="date"></p></div></header><p id="feedback" role="alert"></p><div class="cards" id="cards"></div>
+<div class="home-tools">
+<section class="flow-lookup" aria-labelledby="flow-title">
+ <div class="flow-controls">
+  <h2 id="flow-title">流式通道速查</h2>
+  <label>仪器参考配置
+   <select id="flow-profile">
+    <option value="canto2">BD FACSCanto II · 4-2</option>
+    <option value="canto3" selected>BD FACSCanto II · 4-2-2</option>
+    <option value="fortessa">BD LSRFortessa · BD 参考</option>
+   </select>
+  </label>
+  <label>荧光素、激光或滤光片（逗号分隔）
+   <input id="flow-query" type="search" placeholder="例如 PE, APC, BV421" autocomplete="off">
+  </label>
+ </div>
+ <div class="flow-presets" aria-label="常用查询">
+  <button type="button" data-flow-preset="FITC, PE, APC">FITC / PE / APC</button>
+  <button type="button" data-flow-preset="PE-Cy7, APC-Cy7">PE-Cy7 / APC-Cy7</button>
+  <button type="button" data-flow-preset="BV510">BV510</button>
+  <div class="flow-links" title="BD 参考配置，实际通道以本机 FACSDiva 配置为准">
+   <a id="flow-source" target="_blank" rel="noopener noreferrer">配置指南 ↗</a>
+   <a href="https://www.bdbiosciences.com/en-gb/resources/bd-spectrum-viewer" target="_blank" rel="noopener noreferrer">光谱 ↗</a>
+  </div>
+ </div>
+ <p id="flow-channel-help" class="flow-note" hidden></p>
+ <div id="flow-plot" hidden>
+  <div class="flow-axis" id="flow-axis" aria-hidden="true" title="检测滤光片通带（nm），LP 显示至图轴右端"></div>
+  </div>
+ <p class="flow-status" id="flow-status" role="status"></p>
+ <div class="flow-table-wrap">
+ <table id="flow-results" hidden>
+  <thead><tr><th scope="col">激光</th><th scope="col">检测滤光片</th><th scope="col">参考荧光素</th></tr></thead>
+  <tbody></tbody>
+ </table>
+ </div>
+</section>
+<section class="flow-lookup cv-card" aria-labelledby="cv-title">
+ <h2 id="cv-title">双值 CV</h2>
+ <div class="cv-fields">
+  <label>数值 1<input id="cv-first" type="number" step="any" inputmode="decimal"></label>
+  <label>数值 2<input id="cv-second" type="number" step="any" inputmode="decimal"></label>
+ </div>
+ <div class="cv-footer">
+  <p id="cv-note" class="cv-note" hidden></p>
+  <output id="cv-result" class="cv-result" title="样本标准差（n−1）÷ 均值 × 100%" for="cv-first cv-second" aria-live="polite">—</output>
+ </div>
+</section>
+</div>
+</div><script>
 const names={samples:'24h 样本速览',schedule:'我的本周安排',tasks:'我的待办',inventory:'我的试剂盒子',workload:'我的工作量'};
 function node(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
 
@@ -124,4 +197,142 @@ async function load(){
 
 window.addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin)return;if(e.data?.type==='panel-visibility'){visible=e.data.visible;if(visible)load()}});
 setInterval(()=>{if(visible&&!document.hidden)load()},30000);load();
+
+const cantoChannels = [
+ [488,'530/30',['FITC','Alexa Fluor 488','AF488']],
+ [488,'585/42',['PE']],
+ [488,'670 LP',['PerCP','PerCP-Cy5.5']],
+ [488,'780/60',['PE-Cy7']],
+ [633,'660/20',['APC','Alexa Fluor 647','AF647']],
+ [633,'780/60',['APC-Cy7','APC-H7']]
+];
+const flowProfiles = {
+ canto2: cantoChannels,
+ canto3: [[405,'450/50',['V450','Pacific Blue','DAPI']],
+          [405,'510/50',['V500','AmCyan']], ...cantoChannels],
+ fortessa: [
+  [355,'379/28',['BUV395']], [355,'450/50',['DAPI','Hoechst','Alexa Fluor 350','AF350']],
+  [355,'740/35',['BUV737']], [405,'450/50',['BV421','V450','Pacific Blue']],
+  [405,'525/50',['BV510','V500','AmCyan']], [488,'530/30',['FITC','BB515','Alexa Fluor 488','AF488']],
+  [488,'575/26',['PE']], [488,'610/20',['PE-Texas Red','PI']],
+  [488,'670/30',['PE-Cy5']], [488,'695/40',['PerCP','PE-Cy5.5']],
+  [488,'780/60',['PE-Cy7']], [640,'670/14',['APC']],
+  [640,'685/35',['Alexa Fluor 680','AF680']], [640,'730/45',['Alexa Fluor 700','AF700']],
+  [640,'780/60',['APC-Cy7','APC-H7']]
+ ]
+};
+const flowProfile = document.querySelector('#flow-profile');
+const flowQuery = document.querySelector('#flow-query');
+const flowResults = document.querySelector('#flow-results');
+const flowStatus = document.querySelector('#flow-status');
+const flowChannelHelp = document.querySelector('#flow-channel-help');
+const flowSource = document.querySelector('#flow-source');
+const flowGuideRoot = 'https://www.bdbiosciences.com/content/dam/bdb/marketing-documents/';
+const flowKey = value => String(value).toLowerCase().replace(/[^a-z0-9/.]/g,'');
+
+const flowPlot = document.querySelector('#flow-plot');
+const flowAxis = document.querySelector('#flow-axis');
+const flowLaserColors = {355:'#8066ab',405:'#6760bf',488:'#3179b2',633:'#be5462',640:'#be5462'};
+const wavelengthPercent = wavelength => (wavelength - 350) / 4.7;
+function renderFlowBands(matches){
+ flowPlot.hidden = !matches.length;
+ flowAxis.replaceChildren();
+ flowAxis.style.height = (27 + matches.length * 11) + 'px';
+ for(const wavelength of [350,450,550,650,750,820]){
+  const tick = node('span',wavelength,'flow-tick');
+  tick.style.left = wavelengthPercent(wavelength) + '%';
+  flowAxis.append(tick);
+ }
+ matches.forEach(([laser, filter, dyes],index) => {
+  const [center,width] = filter.split('/').map(value => Number.parseInt(value,10));
+  const low = width ? center - width / 2 : center;
+  const high = width ? center + width / 2 : 820;
+  const band = node('span','','flow-band');
+  band.style.left = wavelengthPercent(low) + '%';
+  band.style.width = (wavelengthPercent(high)-wavelengthPercent(low)) + '%';
+  band.style.top = (index*11+3) + 'px';
+  band.style.setProperty('--band-color',flowLaserColors[laser]);
+  band.title = laser+' nm · '+filter+' · '+dyes.join(' / ');
+  flowAxis.append(band);
+ });
+}
+
+function findFlowChannels(profile, query){
+ const channels = flowProfiles[profile];
+ if(profile === 'canto3' && query === 'bv510'){
+  // Candidate detector, not a synonym for the dyes listed in the Canto filter guide.
+  return channels.filter(([laser, filter]) => laser === 405 && filter === '510/50');
+ }
+ const exact = channels.filter(([laser, filter, dyes]) =>
+  [laser, laser+' nm', filter, ...dyes].some(value => flowKey(value) === query));
+ return exact.length ? exact : channels.filter(([laser, filter, dyes]) =>
+  [laser, laser+' nm', filter, ...dyes].some(value => flowKey(value).includes(query)));
+}
+
+function updateFlowLookup(){
+ const profile = flowProfile.value;
+ flowSource.href = flowGuideRoot + (profile === 'fortessa'
+  ? 'BD_LSRFortessa_Cell_Analyzer_Bandpass_fil_guide.pdf' : 'BD_FACSCanto_II_FilterGuide.pdf');
+ const terms = [...new Map(flowQuery.value.split(/[,，、;；]+/).map(term => [flowKey(term),term.trim()])).entries()]
+  .filter(([key]) => key);
+ const showsBv510 = terms.some(([key]) => key === 'bv510');
+ const bv510Hints = {
+  canto2: 'BV510 需要 405 nm 激光；Canto II 4-2 参考配置没有这条激光。',
+  canto3: 'BV510 → 核对 405 nm · 510/50。FACSDiva 可能叫 AmCyan-A 或 V500-A，实际以本机参数为准。',
+  fortessa: 'BV510 → 核对 405 nm · 525/50。FACSDiva 可能叫 BV510-A、V500-A 或 AmCyan-A，实际以本机参数为准。'
+ };
+ flowChannelHelp.hidden = !showsBv510;
+ flowChannelHelp.textContent = showsBv510 ? bv510Hints[profile] : '';
+ const entries = terms.map(([key,term]) => ({term,channels:findFlowChannels(profile,key)}));
+ const matches = [...new Set(entries.flatMap(entry => entry.channels))];
+ const missing = entries.filter(entry => !entry.channels.length).map(entry => entry.term);
+ flowStatus.textContent = missing.length ? '参考配置未收录：'+missing.join('、') : '';
+ renderFlowBands(matches);
+ flowResults.hidden = !matches.length;
+ flowResults.tBodies[0].replaceChildren(...matches.map(([laser, filter, dyes]) => {
+  const row = document.createElement('tr');
+  const candidate = showsBv510 && profile === 'canto3' && filter === '510/50' ? '（BV510 候选通道）' : '';
+  for(const text of [laser+' nm', filter+candidate, dyes.join(' / ')]){
+   row.insertCell().textContent = text;
+  }
+  return row;
+ }));
+}
+
+document.querySelectorAll('[data-flow-preset]').forEach(button => button.addEventListener('click', () => {
+ flowQuery.value = button.dataset.flowPreset;
+ updateFlowLookup();
+}));
+flowProfile.addEventListener('change', updateFlowLookup);
+flowQuery.addEventListener('input', updateFlowLookup);
+updateFlowLookup();
+
+const cvInputs = [document.querySelector('#cv-first'), document.querySelector('#cv-second')];
+const cvResult = document.querySelector('#cv-result');
+const cvNote = document.querySelector('#cv-note');
+
+function updateCv(){
+ const [first, second] = cvInputs.map(input => input.valueAsNumber);
+ cvResult.textContent = '—';
+ cvNote.hidden = true;
+ if(!Number.isFinite(first) || !Number.isFinite(second)) return;
+ const scale = Math.max(Math.abs(first), Math.abs(second));
+ const a = first / scale, b = second / scale;
+ const mean = (a + b) / 2;
+ if(!(mean > 0)){
+  cvNote.hidden = false;
+  cvNote.textContent = '均值须大于 0 才能计算 CV。';
+  return;
+ }
+ const cv = (Math.abs(a - b) / Math.SQRT2) / mean * 100;
+ if(!Number.isFinite(cv)){
+  cvNote.hidden = false;
+  cvNote.textContent = '计算结果超出范围。';
+  return;
+ }
+ cvResult.textContent = new Intl.NumberFormat('zh-CN', {
+  minimumFractionDigits:2, maximumFractionDigits:2
+ }).format(cv) + '%';
+}
+cvInputs.forEach(input => input.addEventListener('input',updateCv));
 </script></html>
