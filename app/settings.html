@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN" data-module="settings"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Settings</title>
+<style>
+.settings-panel{max-width:1408px}.setting-row{display:grid;grid-template-columns:190px minmax(0,1fr) auto;gap:18px;padding:18px 22px;border-top:1px solid var(--line);align-items:center}.setting-row:first-child{border:0}.setting-row h2{font-size:14px;margin:0 0 6px;font-weight:600}.setting-row p{color:var(--muted);font-size:12px;margin:0;line-height:1.6}.setting-row input,.setting-row select{width:100%;min-width:0}.setting-actions{display:flex;gap:8px}.setting-info{display:flex;gap:12px;align-items:center;padding:16px 22px;background:#faf9fd;border-bottom:1px solid var(--line);font-size:13px}.setting-info button{margin-left:auto}#result{min-height:24px;font-size:13px;color:var(--muted)}.connection-text{font-size:12px;color:var(--muted);margin-top:6px;display:block}.connection-text[data-state=error]{color:#963c37}@media(max-width:760px){.setting-row{grid-template-columns:1fr;gap:10px}}
+</style>
+<header><div class="page-heading"><h1>共享设置</h1><div class="actions"><button id="reload">检查连接</button><button id="people">人员管理</button></div></div></header>
+<main class="wrap"><section class="panel settings-panel"><div id="settings-rows"></div></section><p id="result" role="status"></p></main>
+<script src="/ui.js"></script><script>
+const {$,api,esc}=WorkbenchUI;
+let current;
+const definitions=[['actor','我的姓名','样本、待办、库存和工作量共用'],['data_root','FACS Lab Data','选择包含 Schedule、Samples、Team、Assay 的总文件夹'],['engine','SumatraPDF','选择本机可运行的 SumatraPDF.exe']];
+function render(data){current=data;$('#settings-rows').replaceChildren();for(const [key,title,help] of definitions){
+ const row=document.createElement('div');row.className='setting-row';
+ const heading=document.createElement('div');heading.innerHTML=`<h2>${esc(title)}</h2><p>${esc(help)}</p>`;
+ const field=document.createElement('div'),input=document.createElement(key==='actor'?'select':'input');input.id='setting-'+key;input.setAttribute('aria-label',title);
+ if(key==='actor')input.replaceChildren(new Option('请选择姓名',''),...data.people.map(name=>new Option(name,name)));
+ input.value=data[key];if(key!=='actor')input.spellcheck=false;field.append(input);
+ const state=document.createElement('span');state.className='connection-text';state.textContent=key==='actor'?'当前记录人':key==='data_root'?(data.data_root?'Schedule / Samples / Team / Assay':'未设置总目录，当前沿用原路径'):data.connections[key];if(state.textContent==='路径不可访问')state.dataset.state='error';if(key==='data_root'&&data.root_pending)state.textContent='已保存新目录，重启工作台后生效';field.append(state);
+ const actions=document.createElement('div');actions.className='setting-actions';
+ if(key!=='actor'){const browse=document.createElement('button');browse.textContent='浏览…';browse.onclick=()=>run(browse,async()=>{const result=await api(key==='engine'?'/api/pdf/browse':'/api/browse',key==='engine'?{}:{initial:input.value});if(result.path)input.value=result.path;});actions.append(browse);}
+ const save=document.createElement('button');save.textContent='保存';save.onclick=()=>run(save,async()=>{
+const result=await api('/api/workbench/settings',{key,value:input.value});render(result);$('#result').textContent=key==='data_root'?'总目录已保存，重启后使用。请先把现有数据复制到对应子文件夹。':'已保存并应用设置。';window.parent.postMessage({type:'settings-updated'},location.origin);});actions.append(save);row.append(heading,field,actions);$('#settings-rows').append(row);
+}}
+async function run(button,fn){button.disabled=true;try{await fn();}catch(error){$('#result').textContent=error.message;}finally{button.disabled=false;}}
+async function load(){try{render(await api('/api/workbench/settings'));}catch(error){$('#result').textContent=error.message;}}
+for(const id of ['people'])$('#'+id).onclick=()=>window.parent.postMessage({type:'workbench-open',panel:'people'},location.origin);
+$('#reload').onclick=load;window.addEventListener('message',event=>{if(event.origin===location.origin&&event.data==='panel-shown')load();});load();
+</script></html>

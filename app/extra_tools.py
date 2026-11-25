@@ -1,4 +1,7 @@
 """Local services for the Assay and PDF workbench pages."""
+import copy
+import zipfile
+from concurrent.futures import Future, ThreadPoolExecutor
 import importlib.util
 import os
 import sys
@@ -11,8 +14,9 @@ from folder_picker import choose
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "Assay"))
-from app import CONFIG, PATTERN, saved_word_pages
-from storage import Library, atomic_json
+from assay_metadata import saved_word_pages
+CONFIG = Path(os.environ.get("LOCALAPPDATA", str(ROOT))) / "AssayFileLibrary" / "settings.json"
+from storage import Library, atomic_json, PATTERN
 from naming import validate_name
 from assay_organizer import Organizer, word_metadata
 
@@ -32,6 +36,9 @@ class Assay:
     def __init__(self):
         self.organizer = Organizer()
         self.metadata_cache = {}
+        self.metadata_lock = threading.Lock()
+        self.listing_lock = threading.Lock()
+        self.listing_request = None
 
     def settings(self):
         import json
@@ -52,31 +59,77 @@ class Assay:
 
     def listing(self):
         settings = self.settings()
-        projects = []
-        if settings.get("library"):
-            library = self.library()
-            projects = library.list_projects()
-            for project in projects:
-                for record in project['records']:
+        key = settings.get("library", "")
+        # Overlapping refreshes of the same library share one in-flight scan.
+        with self.listing_lock:
+            request = self.listing_request
+            leader = request is None or request[0] != key or request[1].done()
+            if leader:
+                request = (key, Future())
+                self.listing_request = request
+        if leader:
+            try:
+                request[1].set_result(self.scan_listing(settings))
+            except Exception as error:
+                request[1].set_exception(error)
+        return copy.deepcopy(request[1].result())
+
+    def scan_listing(self, settings):
+        path = settings.get("library", "")
+        if not path:
+            return {"library": "", "projects": []}
+        library = Library(directory(path))
+        with ThreadPoolExecutor(max_workers=4, thread_name_prefix="assay-read") as workers:
+            projects = library.list_projects(cached=True, executor=workers)
+            sources = list(dict.fromkeys(record["source"]
+                           for project in projects for record in project["records"]))
+            metadata = dict(zip(sources, workers.map(
+                lambda source: self.inspect_source(library, source), sources)))
+        for project in projects:
+            for record in project["records"]:
+                details = metadata[record["source"]]
+                record.update({k: v for k, v in details.items() if k != "expiry"})
+                if not details["missing"]:
+                    record["expiry"] = record.get("expiry") or details["expiry"]
+        return {"library": path, "projects": projects}
+
+    def inspect_source(self, library, source):
+        try:
+            path = library.resolve(source)
+            stat = path.stat()
+            signature = f"{stat.st_mtime_ns}:{stat.st_size}"
+            key = str(path)
+            with self.metadata_lock:
+                cached = self.metadata_cache.get(key)
+            if cached and cached[0] == signature:
+                pages, expiry = cached[1:]
+            else:
+                pages, expiry = None, None
+                cacheable = True
+                if path.suffix.lower() == ".docx":
                     try:
-                        path = library.resolve(record['source'])
-                        stat = path.stat()
-                        signature = f'{stat.st_mtime_ns}:{stat.st_size}'
-                        key = (str(path), signature)
-                        if key not in self.metadata_cache:
+                        # Pages and expiry share one Word archive read.
+                        with zipfile.ZipFile(path) as doc:
+                            pages = saved_word_pages(path, archive=doc)
                             try:
-                                _, evidence, _ = word_metadata(path)
-                                expiry = min((e['date'] for e in evidence),default=None)
+                                _, evidence, _ = word_metadata(path, archive=doc)
+                                expiry = min((e["date"] for e in evidence), default=None)
                             except Exception:
                                 expiry = None
-                            self.metadata_cache[key] = (saved_word_pages(path), expiry)
-                        pages, expiry = self.metadata_cache[key]
-                        record.update(updated=datetime.fromtimestamp(stat.st_mtime, timezone(timedelta(hours=8))).strftime('%Y-%m-%d %H:%M'),
-                                      pages=pages, expiry=record.get('expiry') or expiry,
-                                      file_signature=signature, missing=False)
                     except OSError:
-                        record.update(pages=None, missing=True, file_signature=None)
-        return {"library":settings.get("library", ""), "projects":projects}
+                        cacheable = False
+                    except (ValueError, zipfile.BadZipFile, RuntimeError):
+                        pass
+                after = path.stat()
+                unchanged = (stat.st_mtime_ns, stat.st_size) == (after.st_mtime_ns, after.st_size)
+                if cacheable and unchanged:
+                    with self.metadata_lock:
+                        self.metadata_cache[key] = (signature, pages, expiry)
+            return dict(
+                updated=datetime.fromtimestamp(stat.st_mtime, timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M"),
+                pages=pages, expiry=expiry, file_signature=signature, missing=False)
+        except OSError:
+            return dict(pages=None, missing=True, file_signature=None)
 
     def action(self, data):
         import re

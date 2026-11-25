@@ -1,34 +1,59 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="{{THEME}}" data-module="shell">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FACS Lab Workbench</title>
 <style>
-*{box-sizing:border-box}body{margin:0;height:100dvh;display:grid;grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr);background:#f5f5f8;color:#252732;font:14px "Segoe UI","Microsoft YaHei UI",sans-serif}
-header{display:flex;align-items:center;flex-wrap:wrap;gap:8px 22px;padding:8px 24px;background:#fff;color:#252732;border-bottom:1px solid #e6e5ee}
-strong{font-weight:650}nav{display:flex;gap:6px;flex-wrap:wrap}
-button{font:inherit;cursor:pointer;color:#555169;border:1px solid transparent;border-radius:7px;padding:7px 13px;min-height:36px;background:transparent}
-button:hover{background:#f2effb}button[aria-pressed=true]{background:#ede9fa;color:#403080}
-button:focus-visible{outline:2px solid #6554c5;outline-offset:2px}
-main{min-height:0}iframe{display:block;width:100%;height:100%;border:0}iframe[hidden]{display:none}
-#storage{margin-left:auto}
-dialog{color:#252732;border:1px solid #e6e5ee;border-radius:14px;width:min(540px,calc(100% - 24px));padding:24px}
-dialog::backdrop{background:#24223575}
-dialog h2{margin:0 0 12px}dialog label{display:grid;gap:8px}dialog input{font:inherit;padding:8px;border:1px solid #d9d6e6;border-radius:6px}
-dialog button{color:#403080;border-color:#e6e5ee;background:white;margin-right:6px}
-dialog button:hover{background:#ede9fa}
+:root {color-scheme:light}
+body.workbench-shell {margin:0;height:100dvh;display:grid;grid-template-columns:198px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+.workbench-rail {grid-row:1 / -1;overflow:auto;background:#242226;color:#f9f7f4;padding:24px 13px 16px}
+.workbench-brand {padding:0 8px 24px;margin-bottom:13px;border-bottom:1px solid #48454b;font-size:17px;line-height:1.24}
+.workbench-brand .wordmark {display:inline-flex;align-items:center;gap:9px;color:#faf8f5;white-space:nowrap}
+.wordmark-name {font:800 30px/1 "Segoe UI",Arial,sans-serif;letter-spacing:-.065em}
+.wordmark-caption {display:grid;gap:2px;border-left:2px solid #baaaca;padding-left:8px;color:#e3dde4;font:600 9px/1 "Segoe UI",Arial,sans-serif;letter-spacing:.075em}
+.workbench-rail nav {display:grid;gap:15px}
+.workbench-rail h2 {font-size:11px;font-weight:600;color:#bdb7c0;margin:0 0 5px;padding-inline:10px}
+.workbench-rail nav button {display:block;width:100%;min-height:35px;color:#f4eff5;background:transparent;text-align:left;border:0;border-radius:8px;padding:7px 11px;white-space:nowrap}
+.workbench-rail nav button:hover {background:#3e3a43}
+.workbench-rail nav button[aria-pressed=true] {background:#e8e8fa;color:#272239;font-weight:700}
+.workbench-rail nav button:focus-visible {outline:2px solid #fbc5aa;outline-offset:-2px}
+.hub-main {grid-column:2;grid-row:1;min-width:0;min-height:0}
+.hub-main iframe {display:block;width:100%;height:100%;border:0}
+#global-status {grid-column:2;grid-row:2;display:flex;gap:10px;align-items:baseline;padding:6px 28px;min-height:32px;background:#fbfaf8;border-top:1px solid #e7e2de;color:#635c66;font-size:12px}
+#status-module {font-weight:700;white-space:nowrap}
+#status-text {overflow-wrap:anywhere}
+#global-status[data-state=error] #status-text {color:#963c37}
+#global-status[data-state=saving] #status-text {color:#79520c}
+#storage-dialog {width:min(520px,calc(100% - 24px))}
+#storage-dialog label {display:grid;gap:8px}
+#storage-dialog input {width:100%}
+.workbench-rail{display:flex;flex-direction:column;min-height:0}.workbench-rail nav{overflow:auto;min-height:0}.account{position:relative;margin-top:auto;padding-top:12px;border-top:1px solid #454247}.account summary{cursor:pointer;padding:10px;color:white}.account div{position:absolute;bottom:100%;left:0;right:0;background:#353337;padding:6px;border-radius:8px}.account button{width:100%;text-align:left;background:transparent;color:white;border:none}.account button:hover:not(:disabled){background:#514d55}.workbench-rail nav button[aria-pressed=true]{background:#464348;color:white}</style>
+<body class="workbench-shell">
+<aside class="workbench-rail">
+  <div class="workbench-brand"><div class="wordmark" aria-label="FACS Lab Workbench"><span class="wordmark-name">FACS</span><span class="wordmark-caption"><span>LAB</span><span>WORKBENCH</span></span></div></div>
+  <nav aria-label="工作台模块"><button id="home-button" aria-controls="home" aria-pressed="true">首页</button>
+    <section aria-label="实验室运行"><h2>实验室运行</h2>
+      <button id="samples-button" aria-controls="samples" aria-pressed="false">样本管理</button>
+      <button id="schedule-button" aria-controls="schedule" aria-pressed="false">实验排班</button>
+      <button id="tasks-button" aria-controls="tasks" aria-pressed="false">团队待办</button>
+    </section>
+    <section aria-label="档案与库存"><h2>档案与库存</h2>
+      <button id="assay-button" aria-controls="assay" aria-pressed="false">文件档案</button>
+      <button id="inventory-button" aria-controls="inventory" aria-pressed="false">库存管理</button>
+      <button id="dashboard-button" aria-controls="dashboard" aria-pressed="false">库存看板</button>
+    </section>
+    <section aria-label="工具与管理"><h2>工具与管理</h2>
+      <button id="pdf-button" aria-controls="pdf" aria-pressed="false">PDF 工具</button>
+      <button id="workload-button" aria-controls="workload" aria-pressed="false">工作量</button>
 
-.app-nav{min-width:0;max-width:100%;padding:10px 28px;gap:24px;min-height:60px}.app-nav strong{font-size:13px;letter-spacing:-.015em}.app-nav button{border-color:transparent;min-height:38px;padding:8px 14px;font-size:13px}.app-nav button[aria-pressed=true]{font-weight:600;background:#ede9fa;color:#433182}.app-nav nav{gap:4px;min-width:0;max-width:100%}
-@media(max-width:700px){.app-nav{padding:12px 16px;gap:10px}.app-nav nav{flex-wrap:nowrap;overflow:auto;width:100%}.app-nav button{white-space:nowrap}}
-</style>
-<header class="app-nav"><strong>FACS Lab Workbench</strong><nav aria-label="切换工作台">
-<button id="samples-button" type="button" aria-controls="samples" aria-pressed="true">Sample Management</button>
-<button id="schedule-button" type="button" aria-controls="schedule" aria-pressed="false">Lab Schedule</button>
-<button id="assay-button" type="button" aria-controls="assay" aria-pressed="false">Assay File Library</button><button id="pdf-button" type="button" aria-controls="pdf" aria-pressed="false">PDF Tools</button><button id="tasks-button" type="button" aria-controls="tasks" aria-pressed="false">Team Tasks</button></nav></header>
+
+    </section>
+  </nav>
+<details class="account"><summary id="account-name">当前人员</summary><div>      <button id="theme-button" type="button">外观 · 浅色</button><button id="people-button" aria-controls="people" aria-pressed="false">人员管理</button>      <button id="settings-button" aria-controls="settings" aria-pressed="false">共享设置</button></div></details></aside>
 <main class="hub-main">
-<iframe id="samples" title="样本稳定期" src="http://127.0.0.1:{{SAMPLES}}/"></iframe>
-<iframe id="schedule" title="FACS Lab Schedule" data-src="http://127.0.0.1:{{SCHEDULE}}/" hidden></iframe>
-<iframe id="assay" title="Assay File Library" data-src="/assay" hidden></iframe><iframe id="pdf" title="PDF 批量打印" data-src="/pdf" hidden></iframe><iframe id="tasks" title="Team Tasks" data-src="/tasks" hidden></iframe></main>
+<iframe id="home" title="首页" src="/home"></iframe><iframe hidden id="samples" title="样本稳定期" data-src="http://127.0.0.1:{{SAMPLES}}/"></iframe>
+<iframe id="schedule" title="FACS Lab Schedule" data-src="http://127.0.0.1:{{SCHEDULE}}/" hidden></iframe><iframe id="people" title="People" data-src="/people" hidden></iframe>
+<iframe id="assay" title="Assay File Library" data-src="/assay" hidden></iframe><iframe id="pdf" title="PDF 批量打印" data-src="/pdf" hidden></iframe><iframe id="tasks" title="Team Tasks" data-src="/tasks" hidden></iframe><iframe id="inventory" title="Inventory" data-src="/inventory" hidden></iframe><iframe id="dashboard" title="Inventory Dashboard" data-src="/inventory/dashboard" hidden></iframe><iframe id="workload" title="Workload" data-src="/workload" hidden></iframe><iframe id="settings" title="Settings" data-src="/settings" hidden></iframe></main><footer id="global-status" role="status"><span id="status-module">首页</span><span id="status-text">准备就绪</span></footer>
 <dialog id="storage-dialog">
   <form id="storage-form">
     <h2>排班共享目录</h2>
@@ -58,8 +83,9 @@ async function storageAction(button, action) {
   finally { button.disabled = false; }
 }
 window.addEventListener('message', event => {
-  if (event.origin !== 'http://127.0.0.1:{{SCHEDULE}}' ||
-      event.source !== get('schedule').contentWindow || event.data !== 'schedule-settings') return;
+  if (event.origin !== 'http://127.0.0.1:{{SCHEDULE}}' || event.source !== get('schedule').contentWindow) return;
+  if (event.data?.type === 'open-panel' && event.data.panel === 'people') { openPanel('people'); return; }
+  if (event.data !== 'schedule-settings') return;
   const dialog=get('storage-dialog');
   if(dialog.open)return;
   dialog.showModal();
@@ -79,15 +105,80 @@ storageForm.onsubmit = event => {
     get('storage-message').textContent = '目录已保存。关闭工作台后重新启动即可切换。';
   });
 };
-for (const name of ['samples','schedule','assay','pdf','tasks']) {
-  document.getElementById(name+'-button').addEventListener('click', () => {
-    for (const panel of ['samples','schedule','assay','pdf','tasks']) {
-      const active=panel===name, frame=document.getElementById(panel);
-      if(active && !frame.hasAttribute('src')) frame.src=frame.dataset.src;
-      frame.hidden=!active;
-      document.getElementById(panel+'-button').setAttribute('aria-pressed',String(active));
-    }
-  });
+const panels=['home','samples','schedule','people','assay','pdf','tasks','inventory','dashboard','workload','settings'];
+let currentTheme=document.documentElement.dataset.theme==='black-gold'?'black-gold':'light';
+function sendTheme(frame) {
+ if(!frame.hasAttribute('src'))return;
+ frame.contentWindow.postMessage({type:'workbench-theme',theme:currentTheme},new URL(frame.src,location.href).origin);
 }
+function applyTheme(theme) {
+ currentTheme=theme;
+ document.documentElement.dataset.theme=theme;
+ get('theme-button').textContent='外观 · '+(theme==='black-gold'?'黑金':'浅色');
+ for(const name of panels)sendTheme(get(name));
+}
+get('theme-button').onclick=async event=>{
+ const button=event.currentTarget;button.disabled=true;
+ try{
+  const result=await settings('/api/theme',{theme:currentTheme==='light'?'black-gold':'light'});
+  applyTheme(result.theme);
+ }catch(error){get('status-text').textContent='外观保存失败：'+error.message;}
+ finally{button.disabled=false;}
+};
+get('theme-button').textContent='外观 · '+(currentTheme==='black-gold'?'黑金':'浅色');
+const local=['settings','people','assay','pdf','tasks','inventory','dashboard','workload'];   // same-origin pages that pause while hidden
+let activePanel='home';const panelStatus={};
+const names={home:'首页',samples:'Samples',schedule:'Schedule',tasks:'Tasks',assay:'Assay',inventory:'Inventory',dashboard:'库存看板',pdf:'PDF',workload:'Workload',people:'People',settings:'Settings'};
+function openPanel(name, hash) {
+  document.querySelector('.account').open=false;
+  activePanel=name;
+  get('status-module').textContent=names[name];
+  get('status-text').textContent=panelStatus[name]?.text||'准备就绪';
+  get('global-status').dataset.state=panelStatus[name]?.state||'ready';
+  for (const panel of panels) {
+    const active=panel===name, frame=document.getElementById(panel), wasHidden=frame.hidden;
+    frame.hidden=!active;
+    if(active && hash) frame.src=frame.dataset.src+hash+'&t='+Date.now();
+    else if(active && !frame.hasAttribute('src')) frame.src=frame.dataset.src;
+    else if(active && wasHidden && local.includes(panel)) frame.contentWindow?.postMessage('panel-shown', location.origin);
+    frame.contentWindow?.postMessage({type:'panel-visibility',visible:active}, '*');
+    document.getElementById(panel+'-button').setAttribute('aria-pressed',String(active));
+  }
+}
+for (const name of panels) document.getElementById(name+'-button').addEventListener('click', () => openPanel(name));
+// 库存清单 / 看板之间的互相跳转
+window.addEventListener('message', event => {
+  if (event.origin !== location.origin || !event.data || event.data.type !== 'inventory-open') return;
+  if (!['inventory','dashboard'].includes(event.data.panel)) return;
+  openPanel(event.data.panel, event.data.hash || '');
+});
+
+window.addEventListener('message',event=>{
+ const source=panels.find(name=>get(name).contentWindow===event.source);
+ if(!source)return;
+ const frame=get(source),expected=new URL(frame.src,location.href).origin;
+ if(event.origin!==expected)return;
+ const data=event.data;
+ if(data?.type==='workbench-theme-ready')sendTheme(frame);
+ if(source==='home' && data?.type==='home-person')get('account-name').textContent=data.actor||'选择当前人员';
+ if(source==='home' && data?.type==='home-open' && panels.includes(data.panel))openPanel(data.panel);
+ if(data?.type==='workbench-status'){
+  panelStatus[source]={state:data.state,text:String(data.text).slice(0,500)};
+  if(source===activePanel){get('status-text').textContent=panelStatus[source].text;get('global-status').dataset.state=data.state;}
+ }
+ if(data?.type==='workbench-open'&&panels.includes(data.panel)){
+  openPanel(data.panel);
+  const target=get(data.panel);
+  const context={...data.context,_request:Date.now()};
+  const deliver=()=>target.contentWindow.postMessage({type:'workbench-context',context},new URL(target.src,location.href).origin);
+  target.onload=deliver;setTimeout(deliver,100);
+ }
+ if(data?.type==='settings-updated'){
+  for(const name of local)if(name!=='settings'&&get(name).src)get(name).contentWindow.postMessage('panel-shown',location.origin);
+  settings('/api/workbench/settings').then(s=>get('account-name').textContent=s.actor||'选择当前人员').catch(()=>{});
+  if(get('samples').src)get('samples').contentWindow.postMessage({type:'settings-updated'},new URL(get('samples').src).origin);
+ }
+});
 </script>
+</body>
 </html>

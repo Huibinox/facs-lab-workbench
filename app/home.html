@@ -1,0 +1,127 @@
+<!doctype html><html lang="zh-CN" data-module="home"><meta charset="utf-8"><title>首页</title><style>
+body{margin:0}.home{max-width:1360px;margin:auto;padding:28px}header{display:flex;align-items:center;justify-content:space-between}header h1{margin:0;font-size:30px}header p{color:#625b65;margin:4px 0 18px}.cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}.tile{grid-column:span 2;border:1px solid #e6dfdb;border-radius:15px;background:#fffdfa;padding:18px;min-width:0}.tile:nth-child(-n+2){grid-column:span 3}.tile:first-child{background:#fbe7dc}.tile:nth-child(2){background:#eeeaf7}.tile:last-child{background:#e8f2ee}.tile header h2{margin:0;font-size:17px}.tile header button{background:transparent;border:0;min-height:32px;color:#514753}.value{font-size:33px;font-weight:650;margin:10px 0 0}.label,.line small{color:#5d545d}.line{display:flex;justify-content:space-between;align-items:baseline;gap:9px;padding:8px 0;border-top:1px solid #29202b1c;overflow-wrap:anywhere}.line small{flex:none}.items{margin-top:12px}@media(max-width:960px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.cards .tile{grid-column:span 1}.tile:first-child{grid-column:1/-1}}
+
+.cards .tile:nth-child(1){grid-column:span 2}
+.cards .tile:nth-child(2){grid-column:span 4}
+.week{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:12px}
+.day{min-width:0;padding:0 7px;border-left:1px solid #ccc5d4;overflow-wrap:anywhere}
+.day:first-child{border:0;padding-left:0}
+.day small,.day b,.day span,.todo small,.bin small{display:block}
+.day small,.todo small,.bin small{color:#665f68;font-size:12px}
+.shift-entry{background:#fffcff;border-radius:6px;padding:7px;margin:7px 0;font-size:13px}
+.todo,.bin{display:flex;gap:8px;padding:9px 0;border-bottom:1px solid #e9e4e0;overflow-wrap:anywhere}
+.todo{align-items:center;cursor:pointer}.todo input[type=checkbox]{appearance:none;border:1.5px solid #928a95;border-radius:50%;width:20px;height:20px;flex:none;cursor:pointer}.todo input:checked{background:#645579}
+.bin{display:block}.track{height:7px;background:#dde9e1;border-radius:8px;margin-top:7px}.track i{display:block;background:#cc8868;height:100%;border-radius:inherit}
+.pair{display:grid;grid-template-columns:1fr 1fr;margin-top:18px}.pair>div+div{padding-left:14px;border-left:1px solid #bdcfc7}
+#feedback:empty{display:none}
+@media(max-width:960px){.cards .tile:nth-child(2){grid-row:1;grid-column:1/-1}.cards .tile:nth-child(1){grid-column:span 1}}
+
+/* Keep the accents on the figures and schedule entries. */
+.cards{gap:18px}.cards .tile{background:#fffdfb;border:1px solid #e8e2dd;box-shadow:0 3px 12px #30233106;padding:19px}
+.cards .tile:first-child{background:linear-gradient(125deg,#fff5ee,#fbe4d6)}
+.cards .tile:nth-child(2){background:#f3f0fa}
+.tile header button{border-radius:20px;background:#ffffff99;padding:3px 10px}
+.value{font-variant-numeric:tabular-nums;letter-spacing:-.04em}.line{padding:9px 0}
+.week{gap:5px}.day{padding:7px 6px;border:0;background:#fff9;border-radius:8px}.day:first-child{padding-left:6px}
+.shift-entry{border-left:3px solid #af9ac9;border-radius:3px;background:#fff;padding:7px 6px}
+.pair{gap:8px}.pair>div,.pair>div+div{padding:12px;border:0;border-radius:10px;background:#e9f2ee}.pair>div+div{background:#f0f4f8}
+.track{height:5px}.todo:last-child,.bin:last-child{border-bottom:0}
+
+/* Soft moving edge and breathing light for the home cards. */
+@property --edge-angle {syntax:'<angle>';initial-value:0deg;inherits:false}
+.cards .tile{
+ position:relative;isolation:isolate;
+ --edge-color:#be8763;--halo-color:#cc906229;
+}
+.cards .tile:nth-child(2){--edge-color:#9a83bf;--halo-color:#a08ac02b}
+.cards .tile:nth-child(3){--edge-color:#a58fae;--halo-color:#a58fae24}
+.cards .tile:nth-child(4){--edge-color:#bd9c69;--halo-color:#bd9c6926}
+.cards .tile:nth-child(5){--edge-color:#7d9e8f;--halo-color:#7d9e8f29}
+.tile::before{
+ content:'';position:absolute;inset:-1px;border-radius:inherit;padding:1px;
+ background:conic-gradient(from var(--edge-angle),transparent 0% 55%,var(--edge-color) 73%,transparent 91%);
+ -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+ -webkit-mask-composite:xor;mask-composite:exclude;
+ pointer-events:none;animation:edge-orbit 12s linear infinite;
+}
+.tile::after{
+ content:'';position:absolute;z-index:-1;left:12%;right:12%;bottom:-7px;
+ height:25px;background:var(--halo-color);border-radius:50%;
+ filter:blur(16px);pointer-events:none;animation:halo-breathe 5s ease-in-out infinite;
+}
+.tile:nth-child(2)::before{animation-delay:-3s}
+.tile:nth-child(3)::before{animation-delay:-6s}
+.tile:nth-child(4)::before{animation-delay:-9s}
+.tile:nth-child(2n)::after{animation-delay:-2.5s}
+@keyframes edge-orbit{to{--edge-angle:360deg}}
+@keyframes halo-breathe{0%,100%{opacity:.3;transform:scaleX(.85)}50%{opacity:.85;transform:scaleX(1)}}
+@media(prefers-reduced-motion:reduce){.tile::before,.tile::after{animation:none}.tile::before{--edge-angle:135deg}.tile::after{opacity:.4}}
+
+/* Press feedback with a small overshoot on release. */
+.tile header button{
+ cursor:pointer;transform:scale(1);
+ transition:transform 360ms cubic-bezier(.34,1.56,.64,1),box-shadow 180ms ease;
+}
+.tile header button:active{
+ transform:scale(.96);box-shadow:inset 0 2px 5px #30233124;
+ transition:transform 90ms ease-out,box-shadow 90ms ease-out;
+}
+.tile header button:focus-visible{outline:2px solid #8b789d;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){
+ .tile header button,.tile header button:active{transform:none;transition:none}
+}
+</style><div class="home"><header><div><h1>首页</h1><p id="date"></p></div></header><p id="feedback" role="alert"></p><div class="cards" id="cards"></div></div><script>
+const names={samples:'24h 样本速览',schedule:'我的本周安排',tasks:'我的待办',inventory:'我的试剂盒子',workload:'我的工作量'};
+function node(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+
+function cardBody(id,value,label,items,data){
+ const box=node('div','','items');
+ if(value===null){box.append(node('p',label));return box}
+ if(id==='schedule'){
+  box.className='week';
+  data.weekdays.forEach((day,index)=>{
+   const col=node('section','','day');col.append(node('strong',['周一','周二','周三','周四','周五'][index]),node('small',day.slice(5)));
+   const shifts=items.filter(r=>r.date===day);
+   if(!shifts.length)col.append(node('p','无安排','label'));
+   for(const r of shifts){const event=node('div','','shift-entry');event.append(node('small',r.start+'–'+r.end),node('b',r.task),node('span',r.pi===data.actor?'Analyst · '+r.staff:'PI · '+r.pi));col.append(event)}
+   box.append(col)
+  });return box
+ }
+ if(id==='workload'){
+  box.className='pair';
+  for(const [name,num] of [['Workload',value],['样本数',items]]){const metric=node('div','');metric.append(node('small',name),node('div',num,'value'));box.append(metric)}return box
+ }
+ if(id==='tasks'){
+  box.append(node('small',value+' 项未完成','label'));
+  for(const task of items){const row=node('label','','todo');const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label','完成 '+task.title);
+   check.onchange=async()=>{check.disabled=true;try{const res=await fetch('/api/tasks/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:'complete',id:task.id,revision:task.revision,completed:true})});if(!res.ok)throw Error((await res.json()).error||'保存失败');await load()}catch(e){check.checked=false;check.disabled=false;document.querySelector('#feedback').textContent=e.message}};
+   const text=node('div','');text.append(node('b',task.title),node('small',task.due||'无截止日期'));row.append(check,text);box.append(row)}return box
+ }
+ if(id==='inventory'){
+  box.append(node('small',value+' 个负责的盒子','label'));
+  for(const [name,total,alerts] of items){const row=node('div','','bin');row.append(node('b',name),node('small',alerts+' 项需关注 / '+total+' 项试剂'));const track=node('div','','track');const fill=node('i','');fill.style.width=(total?100*alerts/total:0)+'%';track.append(fill);row.append(track);box.append(row)}return box
+ }
+ box.append(node('div',value,'value'),node('div',label,'label'));
+ for(const [a,b] of items){const line=node('div','','line');line.append(node('span',a),node('small',b));box.append(line)}return box
+}
+
+
+let busy=false,visible=true,again=false;
+async function load(){
+ if(busy){again=true;return} busy=true;
+ try{
+  const response=await fetch('/api/home',{cache:'no-store'});if(!response.ok)throw Error();
+  const data=await response.json();document.querySelector('#date').textContent=data.today+' · '+(data.actor||'尚未选择人员');
+  parent.postMessage({type:'home-person',actor:data.actor},location.origin);
+  const tiles=Object.entries(names).map(([id,title])=>{
+   const [value,label,items]=data.cards[id], tile=node('section','','tile'), header=node('header',''), open=node('button','查看 →');
+   open.setAttribute('aria-label','查看'+title);open.onclick=()=>parent.postMessage({type:'home-open',panel:id},location.origin);
+   header.append(node('h2',title),open);tile.append(header,cardBody(id,value,label,items,data));return tile;
+  });document.querySelector('#cards').replaceChildren(...tiles)
+ }catch{document.querySelector('#date').textContent='读取失败，请刷新';document.querySelector('#cards').replaceChildren()}
+ finally{busy=false;if(again){again=false;if(visible)load()}}
+}
+
+window.addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin)return;if(e.data?.type==='panel-visibility'){visible=e.data.visible;if(visible)load()}});
+setInterval(()=>{if(visible&&!document.hidden)load()},30000);load();
+</script></html>

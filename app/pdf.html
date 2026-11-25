@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang='zh-CN'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>PDF 批量打印</title><style>
+<html lang='zh-CN' data-module="pdf"><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>PDF 批量打印</title><style>
 :root{font:14px "Segoe UI","Microsoft YaHei UI",sans-serif;color:#252732;background:#f5f5f8;--brand:#5143a3;--line:#e6e5ee;--muted:#5f6173}
 *{box-sizing:border-box}body{margin:0}
 button,input{font:inherit;color:inherit}
@@ -62,31 +62,46 @@ dialog input{min-width:0;width:100%}.actions{justify-content:flex-end}.empty{tex
 .project li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0}
 .project li span{overflow-wrap:anywhere}
 #status{margin:12px 2px;color:#54516a;overflow-wrap:anywhere}
-td{overflow-wrap:anywhere}</style><header><div class="page-heading"><h1>PDF Tools</h1><div class="actions"><button id="engine-open">打印设置</button></div></div></header>
+td{overflow-wrap:anywhere}.print-options{margin:0 16px 10px}.print-options summary{cursor:pointer;color:#554b56}.print-options .path-row{flex-wrap:wrap}</style><header><div class="page-heading"><h1>PDF 工具</h1></div></header>
 <main class="wrap"><section class="panel">
 <div class="path-row"><label for="folder">PDF 文件夹</label><input id="folder" type="text"><button id="browse">浏览文件夹…</button><label><input id="recursive" type="checkbox">包含子文件夹</label><button id="scan">扫描 PDF</button></div>
-<div class="path-row"><label for="printer">打印机</label><select id="printer"></select><button id="printers">刷新打印机</button><label>份数 <input id="copies" type="number" min="1" max="999" value="1" style="width:80px"></label><select id="duplex" aria-label="单双面"><option value="">驱动默认单双面</option value="simplex">单面</option><option value="duplexlong">双面长边</option><option value="duplexshort">双面短边</option></select><select id="color" aria-label="颜色"><option value="">驱动默认颜色</option><option value="monochrome">黑白</option><option value="color">彩色</option></select><select id="paper" aria-label="纸张"><option value="">驱动默认纸张</option><option>A4</option><option>A3</option><option>Letter</option></select><select id="scale" aria-label="缩放"><option value="shrink">缩小超大页面</option><option value="fit">适合纸张</option><option value="noscale">实际大小</option></select></div>
+<div class="path-row"><label for="printer">打印机</label><select id="printer"></select><button id="printers">刷新打印机</button><label>份数 <input id="copies" type="number" min="1" max="999" value="1" style="width:80px"></label></div><details class="print-options"><summary>更多打印选项</summary><div class="path-row"><label>打印面 <select id="duplex" aria-label="单双面"><option value="">跟随打印机</option><option value="simplex">单面</option><option value="duplexlong">双面 · 左右翻页</option><option value="duplexshort">双面 · 上下翻页</option></select></label><label>颜色 <select id="color" aria-label="颜色"><option value="">跟随打印机</option><option value="monochrome">黑白</option><option value="color">彩色</option></select></label><label>纸张 <select id="paper" aria-label="纸张"><option value="">跟随打印机</option><option>A4</option><option>A3</option><option>Letter</option></select></label><label>页面大小 <select id="scale" aria-label="缩放"><option value="shrink">缩小超大页面</option><option value="fit">适合纸张</option><option value="noscale">实际大小</option></select></label></div></details>
 <div class="toolbar"><h2 class="section-title" id="selection">未选择文件</h2><div class="actions"><button id="check">试运行</button><button id="print">开始打印</button><button id="stop" hidden>停止后续任务</button></div></div>
 <div class="table"><table><thead><tr><th><input id="all" type="checkbox" aria-label="全选"></th><th>PDF 文件</th><th>所在文件夹</th><th>状态</th></tr></thead><tbody id="rows"></tbody></table></div></section><p id="status" role="status"></p></main>
-<dialog id="engine-dialog"><h2>打印设置</h2><label for="engine">SumatraPDF.exe 路径</label><div class="path-row"><input id="engine" type="text"><button id="engine-browse">浏览…</button></div><p id="engine-status" role="status"></p><div class="actions"><button id="engine-close">关闭</button><button id="engine-save">保存</button></div></dialog>
+
 <script>
 const get=id=>document.getElementById(id);
 let queue={rows:[],running:false,scan:0},selected=new Set(),last='';
 async function api(path,data){const response=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw new Error(result.error);return result;}
-async function action(fn){try{await fn();}catch(error){get('status').textContent=error.message;get('engine-status').textContent=error.message;}}
+async function action(fn){try{await fn();}catch(error){get('status').textContent=error.message;}}
 function render(){
  get('rows').replaceChildren();
  for(const row of queue.rows){const tr=document.createElement('tr'),td=document.createElement('td'),check=document.createElement('input');check.type='checkbox';check.checked=selected.has(row.id);check.disabled=queue.running;check.setAttribute('aria-label','选择 '+row.name);check.onchange=()=>{check.checked?selected.add(row.id):selected.delete(row.id);controls();};td.append(check);tr.append(td);for(const text of [row.name,row.path.slice(0,-row.name.length),row.status]){const cell=document.createElement('td');cell.textContent=text;tr.append(cell);}get('rows').append(tr);}
  controls();
 }
-function controls(){get('selection').textContent='已选 '+selected.size+' / '+queue.rows.length+' 份';for(const id of ['scan','browse','engine-open','printer','printers','copies','duplex','color','paper','scale','recursive'])get(id).disabled=queue.running;get('check').disabled=get('print').disabled=queue.running||!selected.size;get('all').disabled=queue.running;get('all').checked=!!queue.rows.length&&selected.size===queue.rows.length;get('all').indeterminate=selected.size>0&&selected.size<queue.rows.length;get('stop').hidden=!queue.running;}
+function controls(){get('selection').textContent='已选 '+selected.size+' / '+queue.rows.length+' 份';for(const id of ['scan','browse','printer','printers','copies','duplex','color','paper','scale','recursive'])get(id).disabled=queue.running;get('check').disabled=get('print').disabled=queue.running||!selected.size;get('all').disabled=queue.running;get('all').checked=!!queue.rows.length&&selected.size===queue.rows.length;get('all').indeterminate=selected.size>0&&selected.size<queue.rows.length;get('stop').hidden=!queue.running;}
 function update(data){if(data.scan!==queue.scan)selected.clear();queue=data;const stamp=JSON.stringify(data);if(stamp!==last){last=stamp;render();get('status').textContent=data.message;}}
 get('browse').onclick=()=>action(async()=>{const result=await api('/api/browse',{initial:get('folder').value});if(result.path)get('folder').value=result.path;});
 get('scan').onclick=()=>action(async()=>update(await api('/api/pdf/scan',{folder:get('folder').value,recursive:get('recursive').checked})));
 get('all').onchange=()=>{selected=new Set(get('all').checked?queue.rows.map(row=>row.id):[]);render();};
 async function start(mode){const data={mode,ids:[...selected],scan:queue.scan};for(const id of ['printer','copies','duplex','color','paper','scale'])data[id]=get(id).value;if(mode==='print'&&!confirm('向 '+data.printer+' 提交 '+selected.size+' 份文件，每份 '+data.copies+' 份？'))return;update(await api('/api/pdf/start',data));}
 get('check').onclick=()=>action(()=>start('check'));get('print').onclick=()=>action(()=>start('print'));get('stop').onclick=()=>action(async()=>{await api('/api/pdf/stop',{});get('status').textContent='等待当前文件结束，后续文件停止提交。';});
-get('engine-open').onclick=()=>action(async()=>{get('engine').value=(await api('/api/pdf/settings')).engine;get('engine-status').textContent='';get('engine-dialog').showModal();});get('engine-close').onclick=()=>get('engine-dialog').close();get('engine-browse').onclick=()=>action(async()=>{const result=await api('/api/pdf/browse',{});if(result.path)get('engine').value=result.path;});get('engine-save').onclick=()=>action(async()=>{await api('/api/pdf/settings',{engine:get('engine').value});get('engine-status').textContent='已保存。';});
+
 get('printers').onclick=()=>action(async()=>{const old=get('printer').value,result=await api('/api/pdf/printers');get('printer').replaceChildren(...result.printers.map(name=>new Option(name,name)));if(result.printers.includes(old))get('printer').value=old;});
-render();get('printers').click();setInterval(()=>action(async()=>update(await api('/api/pdf'))),1000);
+let polling = false;
+async function refreshQueue(){
+ if(polling || !onScreen())return;
+ polling=true;
+ try{await action(async()=>update(await api('/api/pdf')));}
+ finally{polling=false;}
+}
+render();get('printers').click();
+async function pollQueue(){
+ await refreshQueue();
+ setTimeout(pollQueue,queue.running?1000:5000);
+}
+setTimeout(pollQueue,1000);
+const onScreen=()=>!document.hidden&&!(window.frameElement&&window.frameElement.hidden);
+window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data==='panel-shown')window.dispatchEvent(new Event('panel-shown'));});
+window.addEventListener('panel-shown',refreshQueue);
 </script></html>

@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sample Management</title>
+<style>
+:root{font:14px "Segoe UI","Microsoft YaHei UI",sans-serif;color:#252732;background:#f5f5f8;--brand:#5143a3;--line:#e6e5ee;--muted:#5f6173}
+*{box-sizing:border-box}body{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:40px;padding:0 13px;border:1px solid var(--line);border-radius:8px;background:white;touch-action:manipulation;transition:background-color 120ms,border-color 120ms}
+button:hover:not(:disabled){background:#f2effb;border-color:#cfc7ea}
+button:active:not(:disabled){background:#e8e1fa}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid #6554c5;outline-offset:3px}
+[hidden]{display:none!important}
+.skip{position:absolute;left:12px;top:12px;transform:translateY(-160%);padding:10px;background:#fff;color:var(--brand);z-index:5}
+.skip:focus{transform:none}
+header{background:white;border-bottom:1px solid var(--line)}
+.wrap{width:min(1360px,100%);margin:auto;padding:24px 30px}
+.hero,.toolbar,.actions,.tabs,.batch{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hero,.toolbar{justify-content:space-between}.hero{padding-block:16px}
+.identity{display:flex;gap:13px;align-items:center}
+.mark{background:#ede9fb;color:#4c3796;font-weight:750;border-radius:10px;min-width:44px;text-align:center;padding:12px 5px}
+h1{font-size:19px;margin:0 0 4px;letter-spacing:-.02em;text-wrap:balance}
+header p{margin:0;color:var(--muted);font-size:12px}
+.primary,.primary:hover:not(:disabled){background:var(--brand);color:#fff;border-color:var(--brand)}
+.primary:hover:not(:disabled){background:#41338c}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);background:#fff;border-radius:14px;margin:0 0 18px}
+.metric{padding:16px 20px}.metric+.metric{border-left:1px solid var(--line)}
+.metric span{display:block;color:var(--muted);font-size:12px}.metric strong{display:block;font-size:30px;line-height:1.2;margin-top:4px;font-variant-numeric:tabular-nums}
+.metric.deadline strong{color:#9c3d33}
+.panel{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 4px 12px #28204008,0 16px 45px #28204008;overflow:hidden}
+.toolbar{padding:12px 14px}.tabs{gap:4px}
+.tabs button{border-color:transparent;background:transparent;color:var(--muted);font-weight:600}
+.tabs button[aria-pressed=true]{background:#eee9fa;color:#433182}
+input:not([type=checkbox]):not([type=file]){min-height:40px;padding:8px 11px;border:1px solid #dad7e7;border-radius:8px;background:#fff}
+#search{width:214px;max-width:100%}
+.batch{min-height:44px;padding:6px 14px;background:#f5f1fd;border-top:1px solid var(--line);color:#46327b}
+.batch button{min-height:36px}.batch span{margin-right:auto;font-weight:650}
+.table{overflow:auto}table{min-width:800px;width:100%;border-collapse:collapse;text-align:left}
+th,td{padding:8px 13px;border-top:1px solid var(--line);vertical-align:middle}
+thead th{background:#f7f6fa;color:#5a586c;font-size:12px;white-space:nowrap;padding-block:11px}
+tbody tr:not(.group):hover{background:#faf9fd}tbody tr.selected{background:#f1edfb!important}
+td small{display:block;color:var(--muted);margin-top:3px}.bas{font-weight:650;overflow-wrap:anywhere}
+.group th{background:#f4f2f9;color:#4b4569;font-size:12px;font-weight:650;letter-spacing:.015em}
+.time{font-variant-numeric:tabular-nums;white-space:nowrap}.countdown{display:inline-block;padding:4px 7px;border-radius:5px;background:#eef2f6;color:#35425b;font-weight:750}
+.urgent{background:#fce9e7;color:#962f27}.soon{background:#fff0df;color:#854309}.watch{background:#fff6df;color:#6e510a}
+.check{width:44px;text-align:center;padding:0}.check label{display:grid;place-items:center;min-height:42px;cursor:pointer}
+input[type=checkbox]{width:17px;height:17px;accent-color:var(--brand)}
+.row-actions{white-space:nowrap}.row-actions button+button{margin-left:5px}
+#message{min-height:1.4em;color:#4c3d7d}.error{color:#922b35!important}
+details{margin-top:12px;color:var(--muted)}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+dialog{border:1px solid var(--line);border-radius:16px;color:inherit;width:min(500px,calc(100% - 24px));padding:24px;overscroll-behavior:contain;box-shadow:0 18px 60px #24194040}
+dialog::backdrop{background:#21183166}dialog h2{margin:0 0 16px}dialog label{display:grid;gap:6px;margin-bottom:14px}
+dialog input{min-width:0;width:100%}.actions{justify-content:flex-end}.empty{text-align:center;padding:36px;color:var(--muted)}
+@media(max-width:680px){.wrap{padding:14px 12px}.metric{padding:12px}.metric strong{font-size:24px}.actions{justify-content:flex-start}}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+</style>
+<a class="skip" href="#workbench">跳到样本清单</a><header><div class="page-heading"><h1>Sample Management</h1><div class="actions"><button id="settings">共享设置</button><button id="import" class="primary">导入 Excel</button><input id="file" type="file" accept=".xlsx,.xlsm" hidden></div></div></header>
+<main class="wrap" id="workbench">
+  <section class="metrics" aria-label="样本概况">
+    <div class="metric"><span>待上机</span><strong id="metric-active">0</strong></div>
+    <div class="metric deadline"><span>6 小时内到期</span><strong id="metric-urgent">0</strong></div>
+    <div class="metric"><span>待核对</span><strong id="metric-missing">0</strong></div>
+  </section>
+  <section class="panel">
+    <div class="toolbar"><div class="toolbar-heading"><div class="tabs" aria-label="样本状态" id="tabs"></div><p id="connection" class="connection-badge" role="status">正在连接共享盘…</p></div>
+    <div class="actions"><input id="search" type="search" aria-label="搜索 BAS 或项目" placeholder="搜索 BAS 或项目"><button id="refresh">刷新</button></div></div>
+    <div class="batch" id="batch" hidden><span id="selection" aria-live="polite"></span><button id="clear-selection">取消选择</button><button id="complete-selected" class="primary">标记完成</button></div><div class="table" tabindex="0" role="region" aria-label="样本表格，可横向滚动"><table aria-label="样本列表"><thead><tr><th scope="col" class="check"><label><input id="select-all" type="checkbox" aria-label="选择当前可见样本"></label></th><th scope="col">BAS ID</th><th>采样时间</th><th>96h 截止</th><th>剩余时间</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </section>
+  <p id="message" role="status"></p>
+  <details><summary id="report-title">导入与核对记录</summary><pre id="reports"></pre></details>
+</main>
+<dialog id="setup"><form id="setup-form">
+  <h2>共享设置</h2><label>姓名或工号<input name="actor" required></label>
+  <label>共享文件夹<input name="shared" required></label><button type="button" id="browse-samples">浏览文件夹…</button>
+  <p data-error role="alert"></p><div class="actions"><button type="button" data-close>取消</button><button class="primary">连接共享盘</button></div>
+</form></dialog>
+<dialog id="editor"><form id="edit-form">
+  <h2>核对采样信息</h2><p id="edit-bas"></p>
+  <label>项目号<input name="project" required></label><label>采样时间<input name="collected" placeholder="YYYY-MM-DD HH:MM[:SS]" required></label>
+  <pre id="issues"></pre><p data-error role="alert"></p>
+  <div class="actions"><button type="button" data-close>取消</button><button class="primary">保存核对</button></div>
+</form></dialog>
+<script>
+const byId = id => document.getElementById(id);
+const tabs = {active:'处理中', missing:'待核对', done:'已完成', expired:'已过期'};
+const selected = new Map();
+let visible = [];
+let tab = 'active', rows = [], now = Date.now(), online = false, busy = false, reading = false, editing;
+function el(tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+}
+function notice(text, error = false) {
+  byId('message').textContent = text;
+  byId('message').classList.toggle('error', error);
+}
+async function request(path, options) {
+  const response = await fetch('/api/' + path, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+const post = (path, data) => request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+const seconds = row => row.seconds === null ? null : row.seconds - Math.floor((Date.now() - now) / 1000);
+const state = row => row.state === 'active' && seconds(row) <= 0 ? 'expired' : row.state;
+function clock(value) {
+  const seconds = Math.max(0,value);
+  return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
+}
+function tick() {
+  if (rows.some(row => row.state === 'active' && seconds(row) <= 0)) {
+    rows.forEach(row => { row.state = state(row); });
+    render();
+  }
+  byId('metric-urgent').textContent = rows.filter(row => state(row) === 'active' && seconds(row) <= 21600).length;
+  document.querySelectorAll('[data-time]').forEach(node => {
+    const value = seconds(node.sample);
+    node.textContent = clock(value);
+    node.className = 'countdown ' + (value <= 21600 ? 'urgent' : value <= 43200 ? 'soon' : value <= 86400 ? 'watch' : '');
+  });
+}
+function render() {
+  const counts = Object.fromEntries(Object.keys(tabs).map(key=>[key,0]));
+  for (const r of rows) counts[state(r)]++;
+  byId('metric-active').textContent = counts.active;
+  byId('metric-missing').textContent = counts.missing;
+  byId('tabs').replaceChildren(...Object.entries(tabs).map(([key,label]) => {
+    const button=el('button',label+' '+counts[key]);
+    button.setAttribute('aria-pressed',key===tab);
+    button.onclick=()=>{if(tab!==key) selected.clear(); tab=key; render();};
+    return button;
+  }));
+  const query=byId('search').value.trim().toLowerCase();
+  visible=rows.filter(r=>state(r)===tab && [r.bas,r.project].some(v=>v.toLowerCase().includes(query)))
+    .sort((a,b)=>a.project.localeCompare(b.project)||((a.seconds??Infinity)-(b.seconds??Infinity))||a.bas.localeCompare(b.bas));
+  const eligible = new Set(visible.filter(canComplete).map(row=>row.bas));
+  for (const key of selected.keys()) if (!eligible.has(key)) selected.delete(key);
+  const table=byId('rows');
+  updateSelection();
+  table.replaceChildren();
+  if (!visible.length) {
+    const cell=el('td','当前没有符合条件的样本'); cell.colSpan=6; cell.className='empty';
+    const row=el('tr',''); row.append(cell); table.append(row); return;
+  }
+  let group;
+  for (const r of visible) {
+    if (group!==r.project) {
+      group=r.project;
+      const title=el('th',group||'未填写项目'); title.colSpan=6; title.scope='rowgroup';
+      const heading=el('tr',''); heading.className='group'; heading.append(title); table.append(heading);
+    }
+    const row=el('tr',''), bas=el('td',r.bas), timer=el('td','—'), actions=el('td','');
+    bas.className='bas'; timer.className='time'; actions.className='row-actions';
+    const check = el('td',''); check.className='check';
+    if (canComplete(r)) {
+      const label = el('label',''), input = document.createElement('input');
+      input.type='checkbox'; input.checked=selected.has(r.bas); input.disabled=!online||busy;
+      input.setAttribute('aria-label','选择 '+r.bas);
+      input.onchange=()=>{
+        if (input.checked) selected.set(r.bas,r); else selected.delete(r.bas);
+        row.classList.toggle('selected',input.checked);
+        updateSelection();
+      };
+      row.classList.toggle('selected',input.checked);
+      label.append(input); check.append(label);
+    }
+    if (r.done) bas.append(el('small',[r.completed_by,r.completed_at].filter(Boolean).join(' · ')));
+    if (tab==='active') {const value=el('span',''); value.dataset.time=''; value.sample=r; timer.replaceChildren(value);}
+    if (tab==='missing') timer.textContent='待核对';
+    if (tab==='expired') timer.textContent='已过期';
+    const action=(label,callback)=>{const button=el('button',label); button.disabled=!online||busy; button.onclick=callback; actions.append(button);};
+    if (tab==='active' || tab==='missing' || tab==='expired') action('核对',()=>edit(r));
+    if (tab==='active' || tab==='missing') action('完成上机',()=>change(r,'complete'));
+    if (tab==='done') action('撤销完成',()=>change(r,'undo'));
+    row.append(check,bas,el('td',r.collected||r.date||'待补'),el('td',r.due||'—'),timer,actions); table.append(row);
+  }
+  tick();
+}
+const canComplete = row => ['active','missing'].includes(state(row));
+function updateSelection() {
+  const total = visible.filter(canComplete).length;
+  const all = byId('select-all');
+  all.disabled = !total || !online || busy;
+  all.checked = total > 0 && selected.size === total;
+  all.indeterminate = selected.size > 0 && !all.checked;
+  byId('batch').hidden = !selected.size;
+  byId('selection').textContent = '已选 '+selected.size+' 项';
+  byId('complete-selected').disabled = !online || busy;
+  byId('clear-selection').disabled = busy;
+}
+byId('select-all').onchange = event => {
+  selected.clear();
+  if (event.target.checked) for (const row of visible.filter(canComplete)) selected.set(row.bas,row);
+  render();
+};
+byId('clear-selection').onclick = () => { selected.clear(); render(); };
+byId('complete-selected').onclick = async () => {
+  if (!online || busy || !selected.size) return;
+  const batch = [...selected.values()];
+  busy = true;
+  render();
+  let completed = 0;
+  try {
+    for (const row of batch) {
+      notice('正在标记 '+(completed+1)+' / '+batch.length+'…');
+      await post('action',{kind:'complete',bas:row.bas,expected:row.status_rev});
+      selected.delete(row.bas);
+      completed++;
+    }
+    notice('已标记 '+completed+' 项完成上机。');
+  } catch(error) {
+    notice('已完成 '+completed+' / '+batch.length+' 项。'+error.message,true);
+  } finally {
+    busy=false;
+    render();
+    await refresh();
+  }
+};
+async function refresh() {
+  if (reading || busy) return;
+  reading=true;
+  try {
+    const data=await request('samples');
+    const fingerprint = list => JSON.stringify(list.map(({seconds,...row})=>row));
+    const changed = !online || fingerprint(rows) !== fingerprint(data.rows);
+    if (changed) { rows=data.rows; now=Date.now(); }
+    online=true;
+    byId('connection').textContent='共享盘已连接 · '+data.synced;
+    byId('reports').textContent=data.reports.join('\n');
+    byId('report-title').textContent='导入与核对记录（'+data.reports.length+'）';
+    if (changed) render(); else { updateSelection(); tick(); }
+  } catch(error) {
+    online=false; byId('connection').textContent='共享盘未连接'; notice(error.message,true); render();
+  } finally { reading=false; }
+}
+async function change(r,kind) {
+  if (!online || busy) return;
+  busy=true; render();
+  try {await post('action',{kind,bas:r.bas,expected:r.status_rev}); notice('已保存到共享盘。');}
+  catch(error){notice(error.message,true);}
+  finally {busy=false; render(); await refresh();}
+}
+function edit(r) {
+  editing=r;
+  const form=byId('edit-form');
+  form.elements.project.value=r.project;
+  form.elements.collected.value=r.collected||r.date||'';
+  byId('edit-bas').textContent=r.bas;
+  byId('issues').textContent=[r.source,r.issue,...r.conflicts].filter(Boolean).join('\n');
+  form.querySelector('[data-error]').textContent='';
+  byId('editor').showModal();
+}
+function bindForm(id, callback) {
+  const form=byId(id);
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if (busy) return;
+    busy=true;
+    const submit=form.querySelector('button.primary'), error=form.querySelector('[data-error]');
+    submit.disabled=true; error.textContent='';
+    try {await callback(Object.fromEntries(new FormData(form))); form.closest('dialog').close();}
+    catch(exc){error.textContent=exc.message;}
+    finally {submit.disabled=false; busy=false; render(); await refresh();}
+  };
+}
+bindForm('edit-form', data=>post('action',{...data,kind:'edit',bas:editing.bas,expected:editing.edit_rev}));
+bindForm('setup-form', data=>post('settings',data));
+byId('browse-samples').onclick = async event => {
+  const button = event.currentTarget, form = byId('setup-form');
+  const error = form.querySelector('[data-error]');
+  button.disabled = true;
+  error.textContent = '';
+  try {
+    const result = await post('browse',{initial:form.elements.shared.value});
+    if (result.path) form.elements.shared.value = result.path;
+  } catch (err) {
+    error.textContent = err.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+byId('settings').onclick=async ()=>{
+  try {
+    const data=await request('settings'), form=byId('setup-form');
+    form.querySelector('[data-error]').textContent='';
+    for(const key of ['actor','shared']) form.elements[key].value=data[key]||'';
+    byId('setup').showModal();
+  } catch(error){notice(error.message,true);}
+};
+document.querySelectorAll('[data-close]').forEach(button=>button.onclick=()=>button.closest('dialog').close());
+byId('import').onclick=()=>online?byId('file').click():byId('settings').click();
+byId('file').onchange=async event=>{
+  const file=event.target.files[0];
+  if (!file || busy) return;
+  busy=true; notice('正在导入 Excel…');
+  try {
+    const data=await request('upload',{method:'POST',headers:{'X-Filename':encodeURIComponent(file.name)},body:file});
+    notice(data.imported?'已读取 '+data.imported+' 行。':'该文件已导入。');
+  } catch(error){notice(error.message,true);}
+  finally{busy=false;event.target.value='';await refresh();}
+};
+byId('search').oninput=render;
+byId('refresh').onclick=refresh;
+render(); refresh();
+setInterval(refresh,10000);
+setInterval(tick,1000);
+</script>
+</html>

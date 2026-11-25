@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-module="samples">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sample Management</title>
@@ -56,14 +56,15 @@ dialog input{min-width:0;width:100%}.actions{justify-content:flex-end}.empty{tex
 @media(max-width:680px){.wrap{padding:14px 12px}.metric{padding:12px}.metric strong{font-size:24px}.actions{justify-content:flex-start}}
 @media(prefers-reduced-motion:reduce){button{transition:none}}
 </style>
-<a class="skip" href="#workbench">跳到样本清单</a><header><div class="page-heading"><h1>Sample Management</h1><div class="actions"><button id="settings">共享设置</button><button id="import" class="primary">导入 Excel</button><input id="file" type="file" accept=".xlsx,.xlsm" hidden></div></div></header>
+<a class="skip" href="#workbench">跳到样本清单</a><header><div class="page-heading"><h1>样本管理</h1></div></header>
 <main class="wrap" id="workbench">
   <section class="metrics" aria-label="样本概况">
-    <div class="metric"><span>待上机</span><strong id="metric-active">0</strong></div>
-    <div class="metric deadline"><span>6 小时内到期</span><strong id="metric-urgent">0</strong></div>
-    <div class="metric"><span>待核对</span><strong id="metric-missing">0</strong></div>
+    <div class="metric metric-active"><span>待上机</span><strong id="metric-active">0</strong><div class="metric-track" id="metric-track" role="progressbar" aria-label="待上机且六小时内到期的比例" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><small id="metric-caption">暂无待上机样本</small></div>
+    <div class="metric deadline"><span>6 小时内到期</span><strong id="metric-urgent">0</strong><small>以采样后 96 小时为限</small></div>
+    <div class="metric metric-missing"><span>待核对</span><strong id="metric-missing">0</strong><small>检查采样信息</small></div>
   </section>
   <section class="panel">
+    <h2 class="sample-queue-title">样本队列</h2>
     <div class="toolbar"><div class="toolbar-heading"><div class="tabs" aria-label="样本状态" id="tabs"></div><p id="connection" class="connection-badge" role="status">正在连接共享盘…</p></div>
     <div class="actions"><input id="search" type="search" aria-label="搜索 BAS 或项目" placeholder="搜索 BAS 或项目"><button id="refresh">刷新</button></div></div>
     <div class="batch" id="batch" hidden><span id="selection" aria-live="polite"></span><button id="clear-selection">取消选择</button><button id="complete-selected" class="primary">标记完成</button></div><div class="table" tabindex="0" role="region" aria-label="样本表格，可横向滚动"><table aria-label="样本列表"><thead><tr><th scope="col" class="check"><label><input id="select-all" type="checkbox" aria-label="选择当前可见样本"></label></th><th scope="col">BAS ID</th><th>采样时间</th><th>96h 截止</th><th>剩余时间</th><th>操作</th></tr></thead><tbody id="rows"></tbody></table></div>
@@ -115,7 +116,14 @@ function tick() {
     rows.forEach(row => { row.state = state(row); });
     render();
   }
-  byId('metric-urgent').textContent = rows.filter(row => state(row) === 'active' && seconds(row) <= 21600).length;
+  const active = rows.filter(row => state(row) === 'active').length;
+  const urgent = rows.filter(row => state(row) === 'active' && seconds(row) <= 21600).length;
+  byId('metric-urgent').textContent = urgent;
+  const percent = active ? Math.round(100 * urgent / active) : 0;
+  const track = byId('metric-track');
+  track.setAttribute('aria-valuenow', percent);
+  track.style.setProperty('--urgent-share', percent + '%');
+  byId('metric-caption').textContent = active ? urgent + ' / ' + active + ' 条临近到期' : '暂无待上机样本';
   document.querySelectorAll('[data-time]').forEach(node => {
     const value = seconds(node.sample);
     node.textContent = clock(value);
@@ -282,30 +290,22 @@ byId('browse-samples').onclick = async event => {
     button.disabled = false;
   }
 };
-byId('settings').onclick=async ()=>{
-  try {
-    const data=await request('settings'), form=byId('setup-form');
-    form.querySelector('[data-error]').textContent='';
-    for(const key of ['actor','shared']) form.elements[key].value=data[key]||'';
-    byId('setup').showModal();
-  } catch(error){notice(error.message,true);}
-};
 document.querySelectorAll('[data-close]').forEach(button=>button.onclick=()=>button.closest('dialog').close());
-byId('import').onclick=()=>online?byId('file').click():byId('settings').click();
-byId('file').onchange=async event=>{
-  const file=event.target.files[0];
-  if (!file || busy) return;
-  busy=true; notice('正在导入 Excel…');
-  try {
-    const data=await request('upload',{method:'POST',headers:{'X-Filename':encodeURIComponent(file.name)},body:file});
-    notice(data.imported?'已读取 '+data.imported+' 行。':'该文件已导入。');
-  } catch(error){notice(error.message,true);}
-  finally{busy=false;event.target.value='';await refresh();}
-};
+
 byId('search').oninput=render;
 byId('refresh').onclick=refresh;
+let panelVisible=true;
+const parentOrigin=document.referrer?new URL(document.referrer).origin:'';
+const onScreen=()=>!document.hidden&&panelVisible;
+window.addEventListener('message',event=>{
+  if(event.origin!==parentOrigin)return;
+  if(event.data?.type==='settings-updated'){refresh();return;}
+  if(event.data?.type!=='panel-visibility')return;
+  panelVisible=Boolean(event.data.visible);
+  if(panelVisible)refresh();
+});
 render(); refresh();
-setInterval(refresh,10000);
+setInterval(()=>{if(onScreen())refresh();},10000);
 setInterval(tick,1000);
 </script>
 </html>

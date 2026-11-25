@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="zh-CN" data-module="inventory"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inventory</title><style>
+/* Base look comes from ui.css (injected by workbench). Only module-specific styles below. */
+.toolbar,.actions,.tabs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.toolbar{justify-content:space-between}
+.panel{overflow:hidden}
+.tabs{gap:4px}.tabs button{border-color:transparent;background:transparent;color:var(--muted);font-weight:600;min-height:36px}
+.tabs button[aria-pressed=true]{background:#eee9fa;color:#433182}
+.tabs button b{font-weight:600;margin-left:6px;font-variant-numeric:tabular-nums}
+.filter-row{padding:0 16px 14px;border-bottom:1px solid var(--line)}
+#search{width:280px}
+.table{overflow:auto}table{min-width:1040px;border-collapse:collapse;text-align:left}
+th,td{padding:14px 18px;border-top:1px solid var(--line);vertical-align:middle}
+thead th{font-size:12px;white-space:nowrap;border-top:0}
+tbody tr:hover{background:#faf9fd}
+td small{display:block;color:var(--muted);margin-top:4px;font-size:12px}
+.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
+.name{font-weight:600;color:#302b42}
+tr.expired td{background:#fdf7f6}
+td button{min-height:34px}
+.empty{text-align:center}
+#status{margin:12px 2px;color:var(--muted);min-height:1.4em}.error{color:#963c37!important}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;padding:16px}
+.box{border:1px solid var(--line);border-radius:12px;padding:16px 18px;cursor:pointer;background:#fff;min-height:138px;display:flex;flex-direction:column;transition:border-color 120ms,background-color 120ms}
+.box:hover{border-color:#b9acd9;background:#fcfbfe}
+.box:focus-visible{outline:2px solid #6554c5;outline-offset:2px}
+.box-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.box-no{font-size:16px;font-weight:650;color:#302b42;letter-spacing:-.01em}
+.kind{font-size:11px;font-weight:600;padding:3px 8px;border-radius:6px;background:#eee9fa;color:#433182}
+.kind.Backup{background:#fff3db;color:#79520c}.kind.General{background:#f0eff4;color:#696477}
+.meta{color:var(--muted);font-size:12px;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.counts{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:12px}
+.box-info{display:flex;gap:24px;flex-wrap:wrap;padding:14px 18px;border-bottom:1px solid var(--line);background:#faf9fd;font-size:13px}
+.box-info span{color:var(--muted);margin-right:6px}
+.badge{display:inline-block;padding:5px 9px;border-radius:6px;font-size:12px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;background:#f0eff4;color:#696477}
+.s-过期{background:#fbeae9;color:#963c37}.s-用尽{background:#f0eff4;color:#696477}
+.s-仅剩最后一管{background:#fff3db;color:#79520c}.s-偏低{background:#fff8e6;color:#7a6118}
+.s-待确认{background:#eee9fa;color:#433182}.s-充足{background:#edf5f0;color:#35624a}
+dialog{width:min(780px,calc(100% - 24px))}
+dialog h2{margin:0 0 18px}
+.form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 16px}
+.form label{display:grid;gap:6px;font-size:12px;color:var(--muted)}
+.form label.wide{grid-column:1/-1}.form input,.form select{width:100%;min-width:0;color:#252732}
+dialog .actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}dialog .actions .left{margin-right:auto}
+.danger{color:#963c37}
+.hint{font-size:12px;margin:14px 0 0}
+.hist{max-height:180px;overflow:auto;font-size:12px;margin-top:14px;border-top:1px solid var(--line);padding-top:10px;color:#3d3b4d;line-height:1.7}
+@media(max-width:700px){.form{grid-template-columns:1fr 1fr}#search{width:100%}}
+
+.table table{min-width:1700px;table-layout:auto;width:100%}.table td{font-size:13px;padding:12px 14px}.table th{padding:12px 14px}.table td:nth-last-child(3){min-width:160px}.table td:last-child{position:sticky;right:0;background:#fff;white-space:nowrap;box-shadow:-1px 0 var(--line)}.table td:last-child button{margin-left:5px}.table th:last-child{right:0;z-index:3}.grid{grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}.box{min-height:116px;padding:14px 16px}.counts{padding-top:8px}
+</style>
+<header><div class="page-heading"><h1>试剂管理</h1></div></header>
+<main class="wrap">
+  <section class="panel">
+    <div class="toolbar">
+      <div class="toolbar-heading">
+        <button id="back" hidden>← 全部盒子</button>
+        <h2 class="section-title" id="title">全部盒子</h2>
+        <p id="connection" class="connection-badge" role="status">正在读取…</p>
+      </div>
+      <div class="actions">
+        <div class="quick-actions"><button id="attention">需要处理</button><button id="all-items">全部试剂</button><button id="box-view">按盒子查看</button></div><input id="search" type="search" placeholder="搜索靶标、货号、Lot、项目号…" aria-label="搜索试剂">
+        <button id="editBox" hidden>编辑盒子信息</button>
+        <button id="addItem" class="primary" hidden>添加试剂</button>
+        <button id="newBox">新建盒子</button>
+      </div>
+    </div>
+    <div class="filter-row"><div class="tabs" id="chips" aria-label="按状态筛选"></div></div>
+    <div id="view"></div>
+  </section>
+  <p id="status" role="status"></p>
+</main>
+
+<dialog id="itemDlg"><form id="itemForm" method="dialog">
+  <h2 id="itemTitle"></h2>
+  <div class="form">
+    <label>库存类型<select name="stock_type"><option>In-use</option><option>Backup</option></select></label>
+    <label>盒子<select name="box" id="boxSelect"></select></label>
+    <label>Panel<input name="panel"></label>
+    <label>靶标 / 试剂 *<input name="target" required></label>
+    <label>荧光素<input name="fluor"></label>
+    <label>货号<input name="catalog"></label>
+    <label>Lot<input name="lot"></label>
+    <label>到期日<input name="expiry" type="date"></label>
+    <label>储存条件<select name="storage"><option></option><option>2–8°C</option><option>–20°C</option><option>–80°C</option><option>室温避光</option><option>其他</option></select></label>
+    <label>剩余量<input name="remaining"></label>
+    <label>单位<select name="unit"><option></option><option>管</option><option>瓶</option><option>盒</option><option>µL</option><option>mL</option><option>tests</option></select></label>
+    <label>冰箱 / 冰柜<input name="fridge"></label>
+    <label>层架 / 抽屉<input name="shelf"></label>
+    <label>公司<input name="company"></label>
+    <label>项目号<input name="project"></label>
+    <label class="wide">备注<input name="notes"></label>
+  </div>
+  <p class="hint" id="itemAudit"></p>
+  <div class="actions">
+    <button type="button" class="danger left" id="archiveBtn">移除记录</button>
+    <button type="button" id="historyBtn">修改记录</button>
+    <button type="button" data-close>取消</button>
+    <button type="button" id="saveBtn">保存</button>
+    <button type="button" class="primary" id="auditBtn">保存并确认盘点</button>
+  </div>
+  <div class="hist" id="hist" hidden></div>
+</form></dialog>
+
+<dialog id="boxDlg"><form id="boxForm" method="dialog">
+  <h2 id="boxTitle"></h2>
+  <div class="form">
+    <label>盒子编号 *<input name="id" required></label>
+    <label>盒子类型<select name="type"><option>In-use</option><option>Backup</option></select></label>
+    <label>储存条件<select name="storage"><option></option><option>2–8°C</option><option>–20°C</option><option>–80°C</option><option>室温避光</option><option>其他</option></select></label>
+    <label>项目号<input name="project"></label>
+    <label>公司<input name="company"></label>
+    <label>负责人<select name="owner"></select></label>
+    <label class="wide">具体位置<input name="location"></label>
+    <label class="wide">备注<input name="notes"></label>
+  </div>
+  <p class="hint" id="boxLabel"></p>
+  <div class="actions"><button type="button" class="danger left" id="removeBox" hidden>移除盒子</button><button type="button" data-close>取消</button><button type="button" class="primary" id="boxSave">保存</button></div>
+</form></dialog>
+
+<script src="/ui.js"></script><script>
+const STATUSES = ['过期','用尽','仅剩最后一管','偏低','待确认','充足'];
+const GENERAL = '';
+let listMode=false;
+let data = null, filter = new Set(), current = null, editing = null, editingBox = null, loading = false;
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const boxName = id => id === GENERAL ? 'General' : '盒子 ' + id;
+const label = b => `${b.type || 'In-use'} | ${b.project ? 'Project #' + b.project : 'General'}${b.company ? ' | Company ' + b.company : ''} | ${b.id}`;
+const onScreen = () => !document.hidden && !(window.frameElement && window.frameElement.hidden);
+function status(text, error = false) { $('#status').textContent = text || ''; $('#status').classList.toggle('error', error); }
+
+async function api(path, body) {
+  if (window.PREVIEW) {
+    if (body) throw new Error('预览模式不保存修改；在 Workbench 中即可保存。');
+    return window.PREVIEW;
+  }
+  return WorkbenchUI.api(path, body);
+}
+async function load() {
+  if (loading) return;
+  loading = true;
+  try {
+    data = await api('/api/inventory');
+    $('#connection').textContent = window.PREVIEW ? '预览 · 只读' : '共享盘已连接' + (data.actor ? ' · ' + data.actor : '');
+    render();
+  } catch (e) { $('#connection').textContent = '共享盘未连接'; status(e.message, true); }
+  finally { loading = false; }
+}
+
+function groups() {
+  const map = new Map([[GENERAL, {id: GENERAL, type: 'General', project: '', company: '通用试剂 / 未分盒', location: ''}]]);
+  for (const b of data.boxes) map.set(b.id, b);
+  for (const i of data.items) if (!map.has(i.box)) map.set(i.box, {id: i.box, type: i.stock_type, project: i.project, company: '', location: i.fridge});
+  return [...map.values()];
+}
+const itemsOf = id => data.items.filter(i => (i.box || GENERAL) === id);
+const visible = list => filter.size ? list.filter(i => filter.has(i.status)) : list;
+
+function chips() {
+  const all = `<button data-s="" aria-pressed="${!filter.size}">全部<b>${data.items.length}</b></button>`;
+  $('#chips').innerHTML = all + STATUSES.map(s => `<button data-s="${s}" aria-pressed="${filter.has(s)}">${s}<b>${data.items.filter(i => i.status === s).length}</b></button>`).join('');
+}
+function header(mode) {
+  const inBox = mode === 'box';
+  $('#back').hidden = !(inBox || mode === 'search');
+  $('#addItem').hidden = !inBox;
+  $('#editBox').hidden = !inBox || current === GENERAL;
+}
+
+function render() {
+  if (!data) return;
+  chips();
+  const q = $('#search').value.trim().toLowerCase();
+  if (q || listMode) return renderSearch(q);
+  if (current !== null) return renderBox(current);
+  header('grid');
+  $('#title').textContent = '全部盒子';
+  history.replaceState(null, '', location.pathname);
+  const cards = groups().map(b => {
+    const all = itemsOf(b.id);
+    if (filter.size && !visible(all).length) return '';
+    const counts = STATUSES.filter(s => s !== '充足').map(s => {
+      const n = all.filter(i => i.status === s).length;
+      return n ? `<span class="badge s-${s}">${s} ${n}</span>` : '';
+    }).join('');
+    return `<div class="box" data-box="${esc(b.id)}" tabindex="0">
+      <div class="box-top"><span class="box-no">${esc(boxName(b.id))}</span><span class="kind ${esc(b.type)}">${esc(b.type || 'In-use')}</span></div>
+      <div class="meta">${b.project ? '#' + esc(b.project) + ' · ' : ''}${esc(b.company)}</div>
+      <div class="meta">${esc(b.location || '—')}${b.owner ? ' · ' + esc(b.owner) : ''}</div>
+      <div class="counts"><span class="badge">${all.length} 种</span>${counts}</div></div>`;
+  }).join('');
+  $('#view').innerHTML = cards ? `<div class="grid">${cards}</div>` : '<p class="empty">没有符合条件的盒子。</p>';
+}
+
+const head = withBox => `<thead><tr>${withBox ? '<th>盒子</th>' : ''}<th>类型</th><th>靶标 / 试剂</th><th>荧光素</th><th>货号</th><th>Lot</th><th>剩余</th><th>状态</th><th>到期日</th><th>位置</th><th>盘点</th><th>备注</th><th>操作</th></tr></thead>`;
+function row(i, withBox) {
+  return `<tr class="${i.status === '过期' ? 'expired' : ''}">
+    ${withBox ? `<td class="nw"><button data-box="${esc(i.box || GENERAL)}">${esc(boxName(i.box || GENERAL))}</button></td>` : ''}
+    <td class="nw">${esc(i.stock_type)}</td>
+    <td><span class="name">${esc(i.target)}</span>${i.panel ? `<small>Panel ${esc(i.panel)}</small>` : ''}</td>
+    <td>${esc(i.fluor)}</td><td class="nw">${esc(i.catalog)}</td><td>${esc(i.lot)}</td>
+    <td class="nw">${esc(i.remaining)} ${esc(i.unit)}</td>
+    <td><span class="badge s-${esc(i.status)}">${esc(i.status)}</span></td>
+    <td class="nw">${esc(i.expiry) || '—'}</td>
+    <td>${esc(i.storage)}<small>${esc(i.fridge)}${i.shelf ? ' / ' + esc(i.shelf) : ''}</small></td>
+    <td class="nw">${esc(i.audit_date) || '—'}<small>${esc(i.auditor)}</small></td>
+    <td>${esc(i.notes)}</td>
+    <td class="nw"><button data-edit="${esc(i.id)}">编辑</button><button data-task="${esc(i.id)}">提待办</button></td></tr>`;
+}
+const order = list => list.slice().sort((a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || (a.target || '').localeCompare(b.target || ''));
+
+function renderBox(id) {
+  header('box');
+  history.replaceState(null, '', '#box=' + encodeURIComponent(id || 'General'));
+  const b = groups().find(g => g.id === id) || {id, type: ''};
+  const list = order(visible(itemsOf(id)));
+  $('#title').textContent = boxName(id) + ' · ' + itemsOf(id).length + ' 种试剂';
+  const info = id === GENERAL ? '' : `<div class="box-info"><div><span>类型</span>${esc(b.type)}</div><div><span>项目号</span>${esc(b.project) || '—'}</div>
+    <div><span>公司</span>${esc(b.company) || '—'}</div><div><span>储存</span>${esc(b.storage) || '—'}</div><div><span>位置</span>${esc(b.location) || '—'}</div>
+    <div><span>负责人</span>${esc(b.owner) || '—'}</div><div><span>标签</span>${esc(label(b))}</div></div>`;
+  $('#view').innerHTML = info + `<div class="table"><table>${head(false)}<tbody>${list.map(i => row(i, false)).join('') || '<tr><td colspan="12" class="empty">此盒子暂无试剂，点击“添加试剂”。</td></tr>'}</tbody></table></div>`;
+}
+function renderSearch(q) {
+  header('search');
+  const list = order(visible(data.items.filter(i => [i.target, i.fluor, i.catalog, i.lot, i.project, i.company, i.notes].join(' ').toLowerCase().includes(q))));
+  $('#title').textContent = (q?'搜索结果':'试剂清单') + ' · ' + list.length + ' 条';
+  $('#view').innerHTML = `<div class="table"><table>${head(true)}<tbody>${list.map(i => row(i, true)).join('') || '<tr><td colspan="13" class="empty">没有找到匹配的试剂。</td></tr>'}</tbody></table></div>`;
+}
+
+function openItem(item, boxId) {
+  editing = item;
+  const f = $('#itemForm');
+  $('#boxSelect').innerHTML = groups().map(g => `<option value="${esc(g.id)}">${esc(boxName(g.id))}</option>`).join('');
+  const b = groups().find(g => g.id === boxId) || {};
+  const v = item || {stock_type: b.type === 'Backup' ? 'Backup' : 'In-use', box: boxId, project: b.project || '', company: boxId !== GENERAL ? b.company || '' : '', storage: b.storage || '', fridge: b.location || '', unit: '管'};
+  for (const el of f.elements) if (el.name) el.value = v[el.name] ?? '';
+  $('#itemTitle').textContent = item ? `编辑 · ${item.target} ${item.fluor || ''}` : `添加试剂到 ${boxName(boxId)}`;
+  $('#itemAudit').classList.remove('error');
+  $('#itemAudit').textContent = item ? `当前状态：${item.status}　上次盘点：${item.audit_date || '无'} ${item.auditor || ''}` : '保存时自动记录盘点人和日期。';
+  $('#archiveBtn').hidden = $('#historyBtn').hidden = $('#saveBtn').hidden = !item;
+  $('#hist').hidden = true;
+  $('#itemDlg').showModal();
+}
+async function saveItem(kind) {
+  const f = $('#itemForm');
+  if (!f.reportValidity()) return;
+  const body = Object.fromEntries([...f.elements].filter(e => e.name).map(e => [e.name, e.value]));
+  if (editing) Object.assign(body, {id: editing.id, revision: editing.revision, kind});
+  else body.kind = 'create';
+  try { data = await api('/api/inventory/action', body); $('#itemDlg').close(); status(kind === 'audit' || !editing ? '已保存并记录盘点。' : '已保存。'); render(); }
+  catch (e) { $('#itemAudit').textContent = e.message; $('#itemAudit').classList.add('error'); }
+}
+function openBox(b) {
+  editingBox = b;
+  $('#removeBox').hidden = !b || !data.boxes.some(box => box.id === b.id);
+  const f = $('#boxForm');
+  const owner=(b||{}).owner||''; f.elements.owner.replaceChildren(new Option('未指定',''),...data.analysts.map(n=>new Option(n,n)),...(owner&&!data.analysts.includes(owner)?[new Option(owner+'（已停用）',owner)]:[]));
+  for (const el of f.elements) if (el.name) el.value = (b || {type: 'In-use'})[el.name] ?? '';
+  f.elements.id.readOnly = !!b;
+  $('#boxTitle').textContent = b ? '编辑' + boxName(b.id) : '新建盒子';
+  $('#boxLabel').classList.remove('error');
+  $('#boxLabel').textContent = b ? '标签文本：' + label(b) : '';
+  $('#boxDlg').showModal();
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-box],[data-edit],[data-s],[data-task]');
+  if (!t) return;
+  e.preventDefault();
+  if(t.dataset.task){const item=data.items.find(i=>i.id===t.dataset.task);if(item)parent.postMessage({type:'workbench-open',panel:'tasks',context:{create:true,title:'处理试剂 · '+item.target,assignee:'General',note:[item.project?'项目 '+item.project:'', '盒子 '+boxName(item.box||GENERAL),'Lot '+(item.lot||'—'),'状态 '+item.status,'有效期 '+(item.expiry||'—')].filter(Boolean).join('\n')}},location.origin);return;}
+  if (t.dataset.s !== undefined) {
+    if (!t.dataset.s) filter.clear();
+    else filter.has(t.dataset.s) ? filter.delete(t.dataset.s) : filter.add(t.dataset.s);
+    return render();
+  }
+  if (t.dataset.box !== undefined) { current = t.dataset.box; $('#search').value = ''; return render(); }
+  if (t.dataset.edit) openItem(data.items.find(i => i.id === t.dataset.edit));
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList?.contains('box')) e.target.click(); });
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+$('#back').onclick = () => { listMode=false;current = null; $('#search').value = ''; render(); };
+$('#addItem').onclick = () => openItem(null, current);
+$('#editBox').onclick = () => openBox(data.boxes.find(b => b.id === current) || {id: current, type: 'In-use', revision: 0});
+$('#search').addEventListener('input', render);
+
+$('#attention').onclick=()=>{listMode=true;current=null;filter=new Set(['过期','用尽','仅剩最后一管','偏低','待确认']);render();};
+$('#all-items').onclick=()=>{listMode=true;current=null;filter.clear();render();};
+$('#box-view').onclick=()=>{listMode=false;current=null;filter.clear();$('#search').value='';render();};
+$('#newBox').onclick = () => openBox(null);
+$('#saveBtn').onclick = () => saveItem('update');
+$('#auditBtn').onclick = () => saveItem(editing ? 'audit' : 'create');
+$('#archiveBtn').onclick = async () => {
+  if (!confirm('移除这条记录？（修改记录中仍可追溯）')) return;
+  try { data = await api('/api/inventory/action', {kind: 'archive', id: editing.id, revision: editing.revision}); $('#itemDlg').close(); status('已移除。'); render(); }
+  catch (e) { $('#itemAudit').textContent = e.message; }
+};
+$('#historyBtn').onclick = async () => {
+  try {
+    const r = window.PREVIEW ? {history: []} : await api('/api/inventory/history', {id: editing.id});
+    $('#hist').innerHTML = r.history.slice().reverse().map(x => `<div>${esc(x.at.replace('T', ' ').slice(0, 16))} · ${esc(x.actor)} · ${esc(x.kind)} ${x.changes ? esc(Object.entries(x.changes).map(([k, v]) => Array.isArray(v) ? `${k}: ${v[0]} → ${v[1]}` : `${k}: ${v}`).join('；')) : ''}</div>`).join('') || '无记录';
+    $('#hist').hidden = false;
+  } catch (e) { $('#itemAudit').textContent = e.message; }
+};
+$('#removeBox').onclick = async () => {
+  const box = editingBox;
+  if (!box) return;
+  const remaining = data.items.filter(item => item.box === box.id).length;
+  if (remaining) {
+    $('#boxLabel').textContent = '盒子里还有 ' + remaining + ' 条试剂记录，请先转移或移除这些记录。';
+    $('#boxLabel').classList.add('error');
+    return;
+  }
+  if (!confirm('移除盒子 ' + box.id + '？历史盘点记录会保留。')) return;
+  const remove = $('#removeBox'), save = $('#boxSave'), cancel = $('#boxDlg [data-close]');
+  remove.disabled = save.disabled = cancel.disabled = true;
+  remove.textContent = '正在移除…';
+  try {
+    data = await api('/api/inventory/action', {kind:'box_archive', id:box.id, revision:box.revision});
+    $('#boxDlg').close();
+    listMode = false; current = null; $('#search').value = '';
+    status('盒子已移除，历史盘点记录已保留。');
+    render();
+  } catch (error) {
+    $('#boxLabel').textContent = error.message;
+    $('#boxLabel').classList.add('error');
+  } finally {
+    remove.disabled = save.disabled = cancel.disabled = false;
+    remove.textContent = '移除盒子';
+  }
+};
+$('#boxDlg').addEventListener('cancel', event => {
+  if ($('#removeBox').disabled) event.preventDefault();
+});
+$('#boxSave').onclick = async () => {
+  const f = $('#boxForm');
+  if (!f.reportValidity()) return;
+  const body = Object.fromEntries([...f.elements].filter(e => e.name).map(e => [e.name, e.value]));
+  const exists = editingBox && data.boxes.some(b => b.id === editingBox.id);
+  Object.assign(body, {kind: exists ? 'box_update' : 'box_create', revision: editingBox?.revision ?? 0});
+  try { data = await api('/api/inventory/action', body); $('#boxDlg').close(); current = body.id.trim().replace(/^0+(?=\d)/, ''); status('盒子已保存。'); render(); }
+  catch (e) { $('#boxLabel').textContent = e.message; $('#boxLabel').classList.add('error'); }
+};
+
+function fromHash() {
+  const m = location.hash.match(/box=([^&]+)/);
+  if (m) { const id = decodeURIComponent(m[1]); current = id === 'General' ? GENERAL : id; $('#search').value = ''; }
+}
+const idle = () => !document.querySelector('dialog[open]');
+window.addEventListener('hashchange', () => { fromHash(); if (data) load(); });
+window.addEventListener('message', e => { if (e.origin === location.origin && e.data === 'panel-shown' && idle()) load(); });
+fromHash();
+load();
+// 只在页面正在显示时自动刷新；切回本页时立即刷新一次
+setInterval(() => { if (onScreen() && idle() && !window.PREVIEW) load(); }, 30000);
+</script></html>

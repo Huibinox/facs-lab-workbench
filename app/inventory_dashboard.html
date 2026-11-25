@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN" data-module="dashboard"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inventory Dashboard</title><style>
+/* Base look comes from ui.css (injected by workbench). Only module-specific styles below. */
+.actions,.toolbar,.tabs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.toolbar{justify-content:space-between;min-height:72px}
+.toolbar h2{margin:0}.toolbar h2 small{font-size:13px;color:var(--muted);font-weight:400;margin-left:8px;letter-spacing:0}
+.metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:0}
+.metric+.metric{border-left:1px solid var(--line)}
+.metric span{display:block;color:var(--muted);font-size:12px}
+.metric strong{display:block;line-height:1.2;margin-top:6px}
+.metric.bad strong{color:#963c37}.metric.warn strong{color:#79520c}
+.metrics.small .metric{padding:14px 22px}.metrics.small .metric strong{font-size:22px}
+.strip-title{font-size:12px;color:var(--muted);margin:0 0 10px 2px;font-weight:600}
+.stack{display:grid;gap:20px}
+.panel{overflow:hidden;display:flex;flex-direction:column}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.two .panel{height:460px}
+.scroll{overflow:auto;flex:1;border-top:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;text-align:left}
+th,td{padding:13px 18px;border-bottom:1px solid var(--line);vertical-align:middle}
+thead th{font-size:12px;white-space:nowrap;position:sticky;top:0;z-index:1}
+tbody tr:hover{background:#faf9fd}
+.nw{white-space:nowrap;font-variant-numeric:tabular-nums}
+.name{font-weight:600;color:#302b42}
+.link{border:0;background:none;padding:0;min-height:0;color:#433182;font-weight:600;white-space:nowrap}
+.link:hover:not(:disabled){background:none!important;text-decoration:underline}
+.tabs{gap:4px}.tabs button{border-color:transparent;background:transparent;color:var(--muted);font-weight:600;min-height:36px}
+.tabs button[aria-pressed=true]{background:#eee9fa;color:#433182}
+.empty{text-align:center}
+.badge{display:inline-block;padding:5px 9px;border-radius:6px;font-size:12px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums;background:#f0eff4;color:#696477}
+.s-过期{background:#fbeae9;color:#963c37}.s-用尽{background:#f0eff4;color:#696477}
+.s-仅剩最后一管{background:#fff3db;color:#79520c}.s-偏低{background:#fff8e6;color:#7a6118}
+.s-待确认{background:#eee9fa;color:#433182}.s-充足{background:#edf5f0;color:#35624a}
+.bar{height:8px;border-radius:4px;background:#f0eff4;overflow:hidden;display:flex;width:100%;min-width:180px}
+.bar span{display:block;height:100%}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+#status{margin:0;color:#963c37}
+@media(max-width:1100px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.metric:nth-child(4){border-left:0}.metric:nth-child(n+4){border-top:1px solid var(--line)}.two{grid-template-columns:1fr}}
+.stock-status-heading{display:flex;align-items:baseline;gap:10px;margin:0 0 10px 2px}.stock-status-heading .strip-title{margin:0;font-size:14px}.stock-status-heading #connection{background:transparent;color:var(--muted);padding:0;margin:0;font-size:12px}</style>
+<header><div class="page-heading"><h1>库存看板</h1></div></header>
+<main class="wrap"><div class="stack">
+  <p id="status" role="status" hidden></p>
+  <section><div class="stock-status-heading"><p class="strip-title">库存状态</p><p id="connection" class="connection-badge" role="status">正在读取…</p></div><div class="metrics" id="kpis"></div></section>
+  <section><p class="strip-title">数据质量</p><div class="metrics small" id="quality"></div></section>
+  <div class="two">
+    <section class="panel">
+      <div class="toolbar"><h2 class="section-title">需要补货<small id="lastCount"></small></h2></div>
+      <div class="scroll" id="last"></div>
+    </section>
+    <section class="panel">
+      <div class="toolbar"><h2 class="section-title">到期提醒</h2>
+        <div class="tabs" id="expTabs"><button data-t="expired" aria-pressed="true">已过期</button><button data-t="soon" aria-pressed="false">90 天内到期</button></div></div>
+      <div class="scroll" id="expiry"></div>
+    </section>
+  </div>
+  <section class="panel">
+    <div class="toolbar"><h2 class="section-title">盒子概览</h2><div class="legend" id="legend"></div></div>
+    <div class="scroll" id="boxes"></div>
+  </section>
+</div></main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const COLORS = {过期:'#c9605a', 用尽:'#b4b1bf', 仅剩最后一管:'#e2a03f', 偏低:'#ecd27a', 待确认:'#8a78cf', 充足:'#6fae88'};
+const onScreen = () => !document.hidden && !(window.frameElement && window.frameElement.hidden);
+let D = null, expTab = 'expired', loading = false;
+const boxLink = id => `<button class="link" data-box="${esc(id || 'General')}">${id ? '盒子 ' + esc(id) : 'General'}</button>`;
+const metric = (v, l, cls = '') => `<div class="metric ${v ? cls : ''}"><span>${l}</span><strong>${v}</strong></div>`;
+const badge = s => `<span class="badge s-${esc(s)}">${esc(s)}</span>`;
+const name = i => `<span class="name">${esc(i.target)}</span>${i.fluor ? ' ' + esc(i.fluor) : ''}`;
+
+function table(list, cols, empty = '无') {
+  if (!list.length) return `<p class="empty">${empty}</p>`;
+  return `<table><thead><tr>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${list.map(i => `<tr>${cols.map(c => `<td${c[2] ? ' class="nw"' : ''}>${c[1](i)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+
+async function load() {
+  if (loading) return;
+  loading = true;
+  try {
+    let d = window.PREVIEW;
+    if (!d) { const r = await fetch('/api/inventory'); d = await r.json(); if (!r.ok) throw new Error(d.error); }
+    D = d; $('#status').hidden = true;
+    $('#connection').textContent = (window.PREVIEW ? '预览 · ' : '') + '截至 ' + d.today;
+    render();
+  } catch (e) { $('#status').hidden = false; $('#status').textContent = e.message; $('#connection').textContent = '共享盘未连接'; }
+  finally { loading = false; }
+}
+
+function render() {
+  const s = D.stats, items = D.items;
+  $('#kpis').innerHTML = metric(s.total, '有效记录') + metric(s.expired, '已过期', 'bad') + metric(s.empty, '用尽', 'bad') +
+    metric(s.last, '仅剩最后一管', 'warn') + metric(s.low, '偏低', 'warn') + metric(s.soon, '90 天内到期', 'warn');
+  $('#quality').innerHTML = metric(s.no_catalog, '缺货号', 'warn') + metric(s.no_lot, '缺 Lot', 'warn') + metric(s.no_expiry, '缺到期日', 'warn') +
+    metric(s.no_location, '缺完整位置', 'warn') + metric(s.no_audit, '缺盘点日期', 'warn') + metric(s.stale_audit, '盘点超过 90 天', 'warn');
+
+  const last = items.filter(i => ['用尽', '仅剩最后一管'].includes(i.status))
+    .sort((a, b) => (a.status === '用尽' ? 0 : 1) - (b.status === '用尽' ? 0 : 1) || (a.box || '').localeCompare(b.box || '', undefined, {numeric: true}));
+  $('#lastCount').textContent = last.length + ' 条';
+  $('#last').innerHTML = table(last, [['盒子', i => boxLink(i.box), 1], ['试剂', name], ['项目号', i => esc(i.project), 1], ['剩余', i => esc(i.remaining) + ' ' + esc(i.unit), 1], ['状态', i => badge(i.status), 1]], '没有需要补货的试剂');
+  renderExpiry();
+
+  $('#legend').innerHTML = Object.entries(COLORS).map(([k, c]) => `<span><i style="background:${c}"></i>${k}</span>`).join('');
+  const ids = [''].concat(D.boxes.map(b => b.id));
+  for (const i of items) if (!ids.includes(i.box || '')) ids.push(i.box);
+  const rows = ids.map(id => ({id, b: D.boxes.find(x => x.id === id) || {}, list: items.filter(i => (i.box || '') === id)})).filter(x => x.list.length);
+  $('#boxes').innerHTML = table(rows, [
+    ['盒子', x => boxLink(x.id), 1], ['类型', x => esc(x.id ? x.b.type || '' : 'General'), 1], ['项目号', x => esc(x.b.project || ''), 1],
+    ['公司', x => esc(x.b.company || '')], ['试剂数', x => x.list.length, 1],
+    ['状态分布', x => `<div class="bar">${Object.keys(COLORS).map(k => { const n = x.list.filter(i => i.status === k).length;
+      return n ? `<span title="${k} ${n}" style="width:${n / x.list.length * 100}%;background:${COLORS[k]}"></span>` : ''; }).join('')}</div>`],
+    ['需处理', x => { const n = x.list.filter(i => ['过期', '用尽', '仅剩最后一管'].includes(i.status)).length; return n ? `<span class="badge s-过期">${n}</span>` : '—'; }, 1],
+    ['负责人', x => esc(x.b.owner || ''), 1],
+  ]);
+}
+function renderExpiry() {
+  const byExpiry = (a, b) => (a.expiry || '').localeCompare(b.expiry || '');
+  const list = expTab === 'expired' ? D.items.filter(i => i.status === '过期') : D.items.filter(i => i.expiry && i.expiry >= D.today && i.expiry <= D.soon);
+  document.querySelectorAll('#expTabs button').forEach(b => {
+    const n = b.dataset.t === 'expired' ? D.stats.expired : D.stats.soon;
+    b.textContent = (b.dataset.t === 'expired' ? '已过期 ' : '90 天内到期 ') + n;
+    b.setAttribute('aria-pressed', String(b.dataset.t === expTab));
+  });
+  $('#expiry').innerHTML = table(list.sort(byExpiry), [['盒子', i => boxLink(i.box), 1], ['试剂', name], ['Lot', i => esc(i.lot), 1], ['到期日', i => esc(i.expiry), 1],
+    [expTab === 'expired' ? '剩余' : '状态', i => expTab === 'expired' ? esc(i.remaining) + ' ' + esc(i.unit) : badge(i.status), 1]],
+    expTab === 'expired' ? '没有过期试剂' : '90 天内没有到期的试剂');
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-box],[data-t]');
+  if (!t) return;
+  if (t.dataset.t) { expTab = t.dataset.t; return renderExpiry(); }
+  const hash = '#box=' + encodeURIComponent(t.dataset.box);
+  if (window.parent !== window && !window.PREVIEW) window.parent.postMessage({type: 'inventory-open', panel: 'inventory', hash}, location.origin);
+  else location.href = (window.PREVIEW_LIST || '/inventory') + hash;
+});
+
+window.addEventListener('message', e => { if (e.origin === location.origin && e.data === 'panel-shown') load(); });
+load();
+// 只在页面正在显示时自动刷新；切回本页时立即刷新一次
+setInterval(() => { if (onScreen() && !window.PREVIEW) load(); }, 30000);
+</script></html>

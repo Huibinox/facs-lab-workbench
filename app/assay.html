@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang='zh-CN'><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>Assay File Library</title><style>
+<html lang='zh-CN' data-module="assay"><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>Assay File Library</title><style>
 :root{font:14px "Segoe UI","Microsoft YaHei UI",sans-serif;color:#252732;background:#f5f5f8;--brand:#5143a3;--line:#e6e5ee;--muted:#5f6173}
 *{box-sizing:border-box}body{margin:0}
 button,input{font:inherit;color:inherit}
@@ -62,27 +62,18 @@ dialog input{min-width:0;width:100%}.actions{justify-content:flex-end}.empty{tex
 .project li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0}
 .project li span{overflow-wrap:anywhere}
 #status{margin:12px 2px;color:#54516a;overflow-wrap:anywhere}
-td{overflow-wrap:anywhere}</style><header><div class="page-heading"><h1>Assay File Library</h1><div class="actions"><button id="organize-open">整理旧库</button><button id="library-settings">共享设置</button><button id="classic">经典版工具</button><button id="add" class="primary">新增项目</button></div></div></header>
+td{overflow-wrap:anywhere}</style><header><div class="page-heading"><h1>文件档案</h1></div></header>
 <main class="wrap">
   <section class="panel">
 
-    <div class="toolbar"><div class="toolbar-heading"><h2 class="section-title">项目与 Word 记录</h2><p id="location" class="connection-badge" role="status">共享盘未连接</p></div><div class="actions"><input id="search" type="search" aria-label="搜索项目或记录" placeholder="搜索项目号或记录…"><button id="refresh">刷新</button></div></div>
+    <div class="toolbar"><div class="toolbar-heading"><h2 class="section-title">项目与 Word 记录</h2><p id="location" class="connection-badge" role="status">共享盘未连接</p></div><div class="actions"><input id="search" type="search" aria-label="搜索项目或记录" placeholder="搜索项目号或记录…"><button id="add" class="primary">新增项目</button></div></div>
     <div id="projects"></div>
   </section><p id="status" role="status"></p>
 </main>
-<dialog id="organizer" aria-labelledby="organizer-title">
-<h2 id="organizer-title">整理旧库</h2>
-<p>扫描旧文件夹，核对项目、名称和有效期，再复制到一个全新的资料库。原文件保留。</p>
-<div class="path-row"><label for="old-folder">旧文件夹</label><input id="old-folder" type="text" spellcheck="false"><button id="browse-old">浏览…</button><button id="organize-scan">扫描文件</button></div>
-<div class="path-row"><label for="new-parent">新库存放位置</label><input id="new-parent" type="text" spellcheck="false"><button id="browse-parent">浏览…</button></div>
-<p id="organize-message" role="status"></p>
-<div class="table"><table><thead><tr><th>原文件 / 识别依据</th><th>项目号</th><th>规范名称</th><th>最近有效期</th><th>操作</th></tr></thead><tbody id="organize-rows"></tbody></table></div>
-<p id="organize-output"></p>
-<div class="actions"><button id="organize-close">关闭</button><button id="organize-build" disabled>确认并建立新库</button><button id="organize-connect" hidden>使用这个新库</button></div>
-</dialog><dialog id="library-dialog"><h2>共享设置</h2><label for="folder">Assay 共享库</label><div class="path-row"><input id="folder" type="text" spellcheck="false"><button id="browse">浏览文件夹…</button></div><p id="library-message" role="status"></p><div class="actions"><button id="library-close">关闭</button><button id="connect" class="primary">连接资料库</button></div></dialog><dialog id="editor"><form id="edit-form"><h2 id="editor-title"></h2><label id="edit-label"><span id="edit-caption"></span><input id="edit-value" required></label><p id="edit-error" role="alert"></p><div class="actions"><button id="cancel" type="button">取消</button><button id="submit" class="primary">确认</button></div></form></dialog><script>
+<dialog id="editor"><form id="edit-form"><h2 id="editor-title"></h2><label id="edit-label"><span id="edit-caption"></span><input id="edit-value" required></label><p id="edit-error" role="alert"></p><div class="actions"><button id="cancel" type="button">取消</button><button id="submit" class="primary">确认</button></div></form></dialog><script>
 const byId = id => document.getElementById(id);
 function el(tag,text=''){const node=document.createElement(tag);node.textContent=text;return node;}
-function status(text,error=false){const node=byId('status');node.textContent=text;node.classList.toggle('error',error);if(byId('library-dialog').open){byId('library-message').textContent=text;byId('library-message').classList.toggle('error',error);}}
+function status(text,error=false){const node=byId('status');node.textContent=text;node.classList.toggle('error',error);}
 function button(label,fn){const node=el('button',label);node.type='button';node.onclick=fn;return node;}
 async function api(path,data){
   const response=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
@@ -97,11 +88,6 @@ async function action(event,fn,label='正在处理…'){
   try{await fn();}catch(error){status(error.message,true);}
   finally{if(target)target.disabled=false;}
 }
-byId('browse').onclick=event=>action(event,async()=>{
-  const result=await api('/api/browse',{initial:byId('folder').value});
-  if(result.path)byId('folder').value=result.path;
-  status('');
-},'正在选择文件夹…');
 let projects=[], library='', command;
 function dialog(kind, project){
   command={kind,project:project?.id,revision:project?.revision};
@@ -137,6 +123,8 @@ function render(){
     const tools=el('span');tools.className='project-actions';
     tools.append(button('导入 Word',()=>dialog('import',project)),button('填写有效期',()=>dialog('expiry',project)));
     const entries=el('div');entries.className='table method-table';entries.tabIndex=0;entries.setAttribute('aria-label','方法清单，可横向滚动');
+    function buildEntries(){
+    if(entries.childElementCount)return;
     const table=el('table'),thead=el('thead'),head=el('tr'),body=el('tbody');
     for(const label of ['方法名称','页数','更新时间','有效期','到期状态','操作']){const th=el('th',label);th.scope='col';head.append(th);}
     thead.append(head);table.append(thead,body);entries.append(table);
@@ -157,32 +145,41 @@ function render(){
       }));print.disabled=!!row.missing;actions.append(print);item.append(name,pages,updated,expiry,state,actions);body.append(item);
     }
     if(!records.length){const tr=el('tr'),cell=el('td','暂无方法，点击“导入 Word”添加。');cell.colSpan=6;cell.className='empty';tr.append(cell);body.append(tr);}
+    }
+    group.addEventListener('toggle',()=>{if(group.open)buildEntries()});
+    if(group.open)buildEntries();
     tools.addEventListener('click', event => event.preventDefault());
     summary.append(tools);
     group.append(summary,entries);list.append(group);
   }
   if(!list.children.length){const empty=el('p',library?'没有符合条件的项目。':'先连接 Assay 共享库。');empty.className='empty';list.append(empty);}
-  byId('add').disabled=!library;byId('classic').disabled=!library;
+  byId('add').disabled=!library;
 }
 let refreshing=false;
 async function refresh(){
   if(refreshing)return;
   refreshing=true;
+  byId('projects').setAttribute('aria-busy','true');
+  byId('location').textContent=library?'检查文件变化…':'正在连接资料库…';
   try{
   const data=await api('/api/assay');projects=data.projects;library=data.library;
   byId('location').textContent=library?'共享盘已连接':'共享盘未连接';
   byId('location').title=library||'请通过共享设置选择资料库';
   render();
-  }finally{refreshing=false;}
+  }catch(error){
+    byId('location').textContent='同步失败 · 稍后重试';
+    throw error;
+  }finally{refreshing=false;byId('projects').setAttribute('aria-busy','false');}
 }
 function refreshOnReturn(){
-  if(library && !document.querySelector('dialog[open]'))refresh().catch(error=>status(error.message,true));
+  if(onScreen() && library && !document.querySelector('dialog[open]'))refresh().catch(error=>status(error.message,true));
 }
 window.addEventListener('focus',refreshOnReturn);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshOnReturn();});
-setInterval(refreshOnReturn,30000);
-byId('library-settings').onclick=()=>byId('library-dialog').showModal();
-byId('library-close').onclick=()=>byId('library-dialog').close();
+const onScreen=()=>!document.hidden&&!(window.frameElement&&window.frameElement.hidden);
+window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data==='panel-shown')window.dispatchEvent(new Event('panel-shown'));});
+setInterval(()=>{if(onScreen())refreshOnReturn();},30000);
+window.addEventListener('panel-shown',refreshOnReturn);
 byId('cancel').onclick=()=>byId('editor').close();
 byId('edit-form').onsubmit=async event=>{
   event.preventDefault();const submit=byId('submit'), operation=command, value=byId('edit-value').value;
@@ -195,57 +192,11 @@ byId('edit-form').onsubmit=async event=>{
   finally{submit.disabled=false;}
 };
 byId('add').onclick=()=>dialog('create');
-byId('classic').onclick=event=>action(event,async()=>{await api('/api/assay/action',{kind:'classic'});status('已打开经典版。');});
-byId('connect').onclick=event=>action(event,async()=>{await api('/api/assay/settings',{library:byId('folder').value});await refresh();byId('library-dialog').close();status('资料库已连接。');});
-byId('refresh').onclick=event=>action(event,async()=>{await refresh();status('已刷新。');});
+
 byId('search').oninput=render;
 let lastDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date());
 setInterval(()=>{const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date());if(day!==lastDay){lastDay=day;render();}},60000);
-refresh().then(()=>{byId('folder').value=library;}).catch(error=>status(error.message,true));
+refresh().catch(error=>status(error.message,true));
 
-let organizeState={phase:'idle',rows:[]}, organizeFingerprint='', organizeDirty=new Set();
-function organizeMessage(text){byId('organize-message').textContent=text;}
-function organizeRender(data){
- organizeState=data;
- const busy=['scanning','copying'].includes(data.phase);
- byId('organize-scan').disabled=busy;
- byId('organize-build').disabled=data.phase!=='preview'||organizeDirty.size>0;
- byId('organize-connect').hidden=data.phase!=='done';
- byId('organize-output').textContent=data.output?'新库：'+data.output:'';
- organizeMessage(data.message||'支持 Word 方法文件。其他文件也会保留到待分类；.doc 有效期需手工核对。');
- const fingerprint=JSON.stringify(data.rows);
- if(fingerprint===organizeFingerprint||organizeDirty.size)return;
- organizeFingerprint=fingerprint;
- const body=byId('organize-rows');body.replaceChildren();
- for(const row of data.rows){
-  const tr=el('tr'), source=el('td',row.relative);
-  source.append(el('small',row.note));
-  if(row.evidence.length)source.append(el('small','识别依据：'+row.evidence.map(e=>e.date+' · '+e.text).join('；')));
-  if(row.result)source.append(el('small',row.result));
-  tr.append(source);const inputs={};
-  for(const [key,label] of [['project','项目号'],['name','名称'],['expiry','有效期']]){
-   const td=el('td'),input=el('input');input.type=key==='expiry'?'date':'text';input.value=row[key];input.disabled=data.phase!=='preview';input.setAttribute('aria-label',label+'：'+row.relative);
-   input.oninput=()=>{organizeDirty.add(row.id);byId('organize-build').disabled=true;};inputs[key]=input;td.append(input);tr.append(td);
-  }
-  const td=el('td'),save=button('保存核对',async event=>{
-   event.currentTarget.disabled=true;
-   try{const result=await api('/api/assay/organize/edit',{token:organizeState.token,id:row.id,...Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value]))});
-    for(const key in inputs)inputs[key].value=result.row[key];organizeDirty.delete(row.id);byId('organize-build').disabled=organizeDirty.size>0;organizeMessage('已保存本行核对。');
-   }catch(error){organizeMessage(error.message);}finally{event.currentTarget.disabled=false;}
-  });save.disabled=data.phase!=='preview';td.append(save);tr.append(td);body.append(tr);
- }
-}
-async function organizeAction(fn){try{await fn();}catch(error){organizeMessage(error.message);}}
-for(const [buttonId,inputId] of [['browse-old','old-folder'],['browse-parent','new-parent']])byId(buttonId).onclick=()=>organizeAction(async()=>{
- const result=await api('/api/browse',{initial:byId(inputId).value});if(result.path)byId(inputId).value=result.path;
-});
-byId('organize-open').onclick=()=>{byId('organizer').showModal();organizeAction(async()=>organizeRender(await api('/api/assay/organize')));};
-byId('organize-close').onclick=()=>byId('organizer').close();
-byId('organize-scan').onclick=()=>organizeAction(async()=>{
- if(organizeDirty.size&&!confirm('重新扫描将清除尚未保存的核对，继续？'))return;
- organizeDirty.clear();organizeFingerprint='';organizeRender(await api('/api/assay/organize/scan',{source:byId('old-folder').value}));
-});
-byId('organize-build').onclick=()=>organizeAction(async()=>organizeRender(await api('/api/assay/organize/build',{token:organizeState.token,parent:byId('new-parent').value})));
-byId('organize-connect').onclick=()=>organizeAction(async()=>{await api('/api/assay/settings',{library:organizeState.output});await refresh();byId('folder').value=library;byId('organizer').close();status('已连接新建的分类资料库。');});
-setInterval(()=>{if(byId('organizer').open&&['scanning','copying'].includes(organizeState.phase))organizeAction(async()=>organizeRender(await api('/api/assay/organize')));},1000);
+window.addEventListener('message',event=>{if(event.origin===location.origin&&event.source===parent&&event.data?.type==='workbench-context'){byId('search').value=event.data.context.query||'';render();}});
 </script></html>

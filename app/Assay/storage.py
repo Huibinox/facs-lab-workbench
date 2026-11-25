@@ -10,6 +10,7 @@ import tempfile
 import uuid
 from datetime import datetime
 
+
 PATTERN = r'\d{6}-\d{6}-FSA(?:-HGR)?'
 
 
@@ -60,15 +61,30 @@ class Library:
         if not path.exists():
             return {'schema': 2, 'id': pid, 'expiry': None, 'revision': 0, 'records': []}
         data = json.loads(path.read_text(encoding='utf-8'))
+        return self.validate_project(data, pid)
+
+    @staticmethod
+    def validate_project(data, pid):
         if data.get('schema') not in (2, 3) or data.get('id') != pid:
             raise ValueError(f'项目数据格式异常：{pid}')
         return data
 
-    def list_projects(self, include_deleted=False):
-        # Never return an incomplete list if a read fails.
-        projects = [self.load(p.name) for p in sorted(self.projects_dir.iterdir())
-                    if p.is_dir() and re.fullmatch(PATTERN, p.name) and (p / 'project.json').exists()]
-        return [p for p in projects if include_deleted or not p.get('deleted')]
+    def list_projects(self, include_deleted=False, *, cached=False, executor=None):
+        # Display reads check signatures; writes continue to call the fresh load().
+        with os.scandir(self.projects_dir) as entries:
+            names = sorted(e.name for e in entries if re.fullmatch(PATTERN, e.name) and e.is_dir())
+
+        def read_project(pid):
+            path = self.folder(pid) / 'project.json'
+            if cached:
+                from shared_storage import cached_json
+                data = cached_json(path, None, lambda: self.load(pid))
+                return None if data is None else self.validate_project(data, pid)
+            return self.load(pid) if path.exists() else None
+
+        projects = executor.map(read_project, names) if executor else map(read_project, names)
+        # Propagate any read error instead of presenting a partial library.
+        return [p for p in projects if p is not None and (include_deleted or not p.get('deleted'))]
 
     @contextlib.contextmanager
     def lock(self, pid):
@@ -149,44 +165,55 @@ class Library:
             version = uuid.uuid4().hex
             folder = self.folder(pid) / 'records' / rid / version
             folder.mkdir(parents=True)
-            dest = folder / ('document' + Path(source).suffix.lower())
-            shutil.copyfile(source, dest)
-            entry = {'id': rid, 'name': name, 'version': version,
-                     'source': dest.relative_to(self.root).as_posix(),
-                     'pages': pages, 'updated': updated,
-                     'history': [] if old is None else old.get('history', []) +
-                     [{k: v for k, v in old.items() if k != 'history'}]}
-            if live:
-                if not re.fullmatch(r'(?:SA|Qualification)(?:_[^<>:"/\\|?*\x00-\x1f]+)?', name) or name.endswith((' ', '.')):
-                    raise ValueError('用途须为 SA 或 Qualification，补充说明须符合 Windows 文件命名规则。')
-                display = self.root / pid / (pid + '_' + name + dest.suffix)
-                display.parent.mkdir(exist_ok=True)
-                adopted = incoming is not None and Path(incoming).resolve() == display.resolve()
-                if not adopted:
-                    if display.exists():
-                        raise DuplicateNameError(f'最新版文件已存在：{display.name}')
-                    fd, temporary = tempfile.mkstemp(dir=display.parent)
-                    os.close(fd)
+            with contextlib.ExitStack() as rollback:
+                rollback.callback(shutil.rmtree, folder, ignore_errors=True)
+                dest = folder / ('document' + Path(source).suffix.lower())
+                shutil.copyfile(source, dest)
+                entry = {'id': rid, 'name': name, 'version': version,
+                         'source': dest.relative_to(self.root).as_posix(),
+                         'pages': pages, 'updated': updated,
+                         'history': [] if old is None else old.get('history', []) +
+                         [{k: v for k, v in old.items() if k != 'history'}]}
+                if live:
+                    if not re.fullmatch(r'(?:SA|Qualification)(?:_[^<>:"/\\|?*\x00-\x1f]+)?', name) or name.endswith((' ', '.')):
+                        raise ValueError('用途须为 SA 或 Qualification，补充说明须符合 Windows 文件命名规则。')
+                    display = self.root / pid / (pid + '_' + name + dest.suffix)
+                    display.parent.mkdir(exist_ok=True)
+                    adopted = incoming is not None and Path(incoming).resolve() == display.resolve()
+                    if not adopted:
+                        if display.exists():
+                            raise DuplicateNameError(f'最新版文件已存在：{display.name}')
+                        fd, temporary = tempfile.mkstemp(dir=display.parent)
+                        os.close(fd)
+                        try:
+                            shutil.copyfile(dest, temporary)
+                            os.rename(temporary, display)
+                            rollback.callback(display.unlink, missing_ok=True)
+                        finally:
+                            Path(temporary).unlink(missing_ok=True)
+                    with dest.open('rb') as stream:
+                        digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+                    entry.update(snapshot=entry['source'], source=display.relative_to(self.root).as_posix(), digest=digest)
+                if old:
+                    data['records'][data['records'].index(old)] = entry
+                else:
+                    data['records'].append(entry)
+                if inbox is not None:
+                    data.setdefault('inbox_imports', []).append(inbox)
+                try:
+                    self.write(data)
+                except Exception:
+                    # A lost SMB connection can hide the result of a replace.
+                    # Keep the files if we cannot confirm the index missed this version.
                     try:
-                        shutil.copyfile(dest, temporary)
-                        os.rename(temporary, display)
-                    finally:
-                        Path(temporary).unlink(missing_ok=True)
-                with dest.open('rb') as stream:
-                    digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-                entry.update(snapshot=entry['source'], source=display.relative_to(self.root).as_posix(), digest=digest)
-            if old:
-                data['records'][data['records'].index(old)] = entry
-            else:
-                data['records'].append(entry)
-            if inbox is not None:
-                data.setdefault('inbox_imports', []).append(inbox)
-            try:
-                self.write(data)
-            except Exception:
-                if live and not adopted:
-                    display.unlink(missing_ok=True)
-                raise
+                        published = any(record['version'] == version
+                                        for record in self.load(pid)['records'])
+                    except (OSError, ValueError, KeyError):
+                        published = True
+                    if published:
+                        rollback.pop_all()
+                    raise
+                rollback.pop_all()
             return entry
 
     def capture_live(self, pid, rid, expected, source, pages, updated):

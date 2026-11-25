@@ -1,8 +1,10 @@
 """Serve the shared-folder stability dashboard on the current Windows PC."""
 import hashlib
+import heapq
 import json
 import os
 import tempfile
+import threading
 import time
 import webbrowser
 from datetime import datetime
@@ -14,12 +16,80 @@ from stability96 import STAMP, SharedStore, atomic_json, category, deadline, rep
 ROOT = Path(__file__).resolve().parent
 CONFIG = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "SampleStability96" / "config.json"
 MAX_UPLOAD = 30 * 1024 * 1024
+SCAN_INTERVAL = 30          # seconds between background scans of the Excel folders
 
 
 class Dashboard:
     def __init__(self, config=CONFIG):
         self.config = config
-        self.seen = {}
+        # Excel files already handled, persisted locally so a restart does not re-download
+        # and re-hash every workbook on the share. Key: shared folder | file path.
+        self.seen_path = config.parent / "seen-files.json"
+        try:
+            self.seen = json.loads(self.seen_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self.seen = {}
+        self.scan_lock = threading.Lock()
+        self.scan_notes = {}        # shared folder -> notes from the last scan
+        self.last_scan = {}         # shared folder -> time.monotonic() of the last scan
+        self.replay_lock = threading.Lock()
+        self.replay_cache = None
+
+    def save_seen(self):
+        try:
+            atomic_json(self.seen_path, self.seen)
+        except OSError:
+            pass                    # cache only; next start simply rescans
+
+    def scan(self, store, actor):
+        """Import new or changed Excel files. Runs at most once at a time."""
+        if not self.scan_lock.acquire(blocking=False):
+            return
+        try:
+            shared = str(store.root)
+            notes, changed = [], False
+            for directory in (store.root, store.root / "待导入"):
+                if not directory.is_dir():
+                    continue
+                for path in sorted(directory.iterdir()):
+                    if path.name.startswith("~$") or path.suffix.lower() not in (".xlsx", ".xlsm") or not path.is_file():
+                        continue
+                    key = shared + "|" + str(path)
+                    try:
+                        stat = path.stat()
+                        signature = [stat.st_size, stat.st_mtime_ns]
+                        if time.time() - stat.st_mtime < 3:
+                            continue
+                        known = self.seen.get(key)
+                        if known and known[:2] == signature:
+                            if len(known) > 2:          # same unchanged file failed before
+                                notes.append(f"{path.name}：{known[2]}")
+                            continue
+                        store.import_file(path, actor)
+                        self.seen[key] = signature
+                        changed = True
+                    except ValueError as exc:           # content problem: remember, don't re-read
+                        self.seen[key] = signature + [str(exc)]
+                        changed = True
+                        notes.append(f"{path.name}：{exc}")
+                    except OSError as exc:              # transient: retry next scan
+                        notes.append(f"{path.name}：{exc}")
+            if changed:
+                self.save_seen()
+            self.scan_notes[shared] = notes
+            self.last_scan[shared] = time.monotonic()
+        finally:
+            self.scan_lock.release()
+
+    def scan_in_background(self, store, actor):
+        threading.Thread(target=self._safe_scan, args=(store, actor), daemon=True).start()
+
+    def _safe_scan(self, store, actor):
+        try:
+            self.scan(store, actor)
+        except Exception as exc:
+            self.scan_notes[str(store.root)] = [f"扫描失败：{exc}"]
+            self.last_scan[str(store.root)] = time.monotonic()
 
     def settings(self):
         try:
@@ -41,35 +111,56 @@ class Dashboard:
             raise ValueError("请先设置姓名和共享文件夹。")
         return SharedStore(settings["shared"]), settings["actor"]
 
-    def samples(self):
+    def current_samples(self):
         store, actor = self.connected()
         if not store.root.is_dir():
             raise OSError("共享文件夹不可访问。")
-        notes = []
-        for directory in (store.root, store.root / "待导入"):
-            if not directory.is_dir():
-                continue
-            for path in sorted(directory.iterdir()):
-                if path.name.startswith("~$") or path.suffix.lower() not in (".xlsx", ".xlsm") or not path.is_file():
+        shared = str(store.root)
+        last = self.last_scan.get(shared)
+        if last is None:
+            self.scan(store, actor)                     # first load: import before showing data
+        elif time.monotonic() - last >= SCAN_INTERVAL:
+            self.scan_in_background(store, actor)       # later: never block the refresh
+        with self.replay_lock:
+            events = store.read_events()
+            cached = self.replay_cache
+            # SharedStore keeps the same objects for unchanged immutable events.
+            if (cached is None or cached[0] != shared or len(cached[1]) != len(events)
+                    or any(old is not new for old, new in zip(cached[1], events))):
+                samples, reports = replay(events)
+                timed_samples = [(sample, deadline(sample)) for sample in samples.values()]
+                cached = self.replay_cache = (shared, events, timed_samples, reports)
+        return cached[2], list(self.scan_notes.get(shared, [])) + cached[3]
+
+    def upcoming(self, limit=4):
+        samples, _ = self.current_samples()
+        now = datetime.now()
+        count = 0
+
+        def candidates():
+            nonlocal count
+            for sample, due in samples:
+                if category(sample, now, due=due) != 'active':
                     continue
-                try:
-                    stat = path.stat()
-                    signature = (stat.st_size, stat.st_mtime_ns)
-                    if time.time() - stat.st_mtime < 3 or self.seen.get(path) == signature:
-                        continue
-                    store.import_file(path, actor)
-                    self.seen[path] = signature
-                except (OSError, ValueError) as exc:
-                    notes.append(f"{path.name}：{exc}")
-        samples, reports = replay(store.read_events())
+                seconds = int((due - now).total_seconds())
+                if 0 < seconds <= 86400:
+                    count += 1
+                    yield seconds, sample, due
+
+        nearest = heapq.nsmallest(limit, candidates(), key=lambda item: item[0])
+        rows = [dict(project=sample.get('project'), due=due.strftime(STAMP))
+                for _, sample, due in nearest]
+        return count, rows
+
+    def samples(self):
+        samples, reports = self.current_samples()
         now = datetime.now()
         rows = []
-        for sample in samples.values():
-            due = deadline(sample)
-            rows.append(dict(sample, state=category(sample, now),
+        for sample, due in samples:
+            rows.append(dict(sample, state=category(sample, now, due=due),
                              due=due.strftime(STAMP) if due else "",
                              seconds=int((due - now).total_seconds()) if due else None))
-        return dict(rows=rows, reports=notes + reports, synced=now.strftime(STAMP))
+        return dict(rows=rows, reports=reports, synced=now.strftime(STAMP))
 
     def upload(self, name, body):
         store, actor = self.connected()
@@ -170,6 +261,7 @@ def make_server(config=CONFIG):
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     server.dashboard = Dashboard(config)
     server.page = (ROOT / "web.html").read_text(encoding="utf-8").replace("</style>", "</style><style>" + (ROOT.parent / "ui.css").read_text(encoding="utf-8") + "</style>", 1).encode("utf-8")
+    server.page = server.page.replace(b"</html>", b"<script>" + (ROOT.parent / "bridge.js").read_bytes() + b"</script></html>")
     return server
 
 

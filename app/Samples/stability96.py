@@ -1,8 +1,8 @@
 from __future__ import annotations
-import contextlib
 import hashlib
 import json
 import os
+import sys
 import queue
 import socket
 import threading
@@ -11,9 +11,16 @@ import unicodedata
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
-import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
-from openpyxl import load_workbook
+try:  # Desktop-only UI; the Workbench web server does not require Tk.
+    import tkinter as tk
+    from tkinter import ttk, filedialog, messagebox
+except (ImportError, ModuleNotFoundError):  # headless test/server environments
+    tk = ttk = filedialog = messagebox = None
+
+APP_ROOT = Path(__file__).resolve().parents[1]
+if str(APP_ROOT) not in sys.path:
+    sys.path.insert(0, str(APP_ROOT))
+from shared_storage import atomic_json, directory_lock
 
 STAMP = '%Y-%m-%d %H:%M:%S'
 HEADERS = {
@@ -32,18 +39,6 @@ def text(value):
     if value is None: return ''
     if isinstance(value, float) and value.is_integer(): return str(int(value))
     return str(value).strip()
-
-def atomic_json(path, data):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(path.name + '.' + uuid.uuid4().hex + '.tmp')
-    try:
-        with temp.open('x', encoding='utf-8') as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-            f.flush(); os.fsync(f.fileno())
-        os.replace(temp, path)
-    finally:
-        if temp.exists(): temp.unlink()
 
 def parse_date(value):
     if isinstance(value, datetime): return value.date()
@@ -83,6 +78,7 @@ def read_excel(path):
     path = Path(path)
     quick_check = norm(path.stem).startswith('quickchecksampleitems')
     rows, errors = [], []
+    from openpyxl import load_workbook
     book = load_workbook(path, read_only=True, data_only=True)
     try:
         found = False
@@ -129,38 +125,42 @@ def read_excel(path):
     finally: book.close()
     return rows, errors
 
+_EVENT_CACHE = {}                    # events folder -> {file name: event}
+_EVENT_CACHE_LOCK = threading.Lock()
+
+
 class SharedStore:
     def __init__(self, root):
         self.root = Path(root)
         self.meta = self.root / '_稳定期助手'
         self.events = self.meta / '操作记录'
 
-    @contextlib.contextmanager
     def lock(self):
-        if not self.root.is_dir(): raise OSError('共享文件夹不可访问')
+        if not self.root.is_dir():
+            raise OSError('共享文件夹不可访问')
         self.events.mkdir(parents=True, exist_ok=True)
-        lock = self.meta / '写入锁'
-        deadline = time.monotonic() + 8
-        while True:
-            try: lock.mkdir(); break
-            except FileExistsError:
-                if time.monotonic() > deadline:
-                    raise OSError('共享目录忙或遗留写入锁；请稍后重试。持续出现时由管理员确认所有客户端退出后检查“写入锁”文件夹')
-                time.sleep(.12)
-        try: yield
-        finally: lock.rmdir()
+        return directory_lock(self.meta / '写入锁', timeout=8)
 
     def read_events(self):
+        # Event files are written atomically under unique names and never modified afterwards,
+        # so files already read are kept in memory: each refresh lists the folder once and
+        # reads only the new files instead of re-reading every record over the network.
         if not self.root.is_dir(): raise OSError('共享文件夹不可访问')
-        values = []
-        if self.events.exists():
-            for path in self.events.glob('*.json'):
+        if not self.events.exists(): return []
+        with _EVENT_CACHE_LOCK:
+            cache = _EVENT_CACHE.setdefault(os.path.normcase(str(self.events.resolve())), {})
+            with os.scandir(self.events) as entries:
+                names = {e.name for e in entries if e.name.lower().endswith('.json') and e.is_file()}
+            for name in sorted(names - cache.keys()):
                 try:
-                    event = json.loads(path.read_text(encoding='utf-8'))
+                    event = json.loads((self.events / name).read_text(encoding='utf-8'))
                     if not isinstance(event.get('seq'), int) or event.get('kind') not in ('import', 'complete', 'undo', 'edit'):
                         raise ValueError('操作记录格式不正确')
-                    values.append(event)
-                except Exception as exc: raise OSError(f'操作记录无法读取：{path.name}：{exc}') from exc
+                except Exception as exc: raise OSError(f'操作记录无法读取：{name}：{exc}') from exc
+                cache[name] = event
+            for name in cache.keys() - names:
+                del cache[name]
+            values = list(cache.values())
         return sorted(values, key=lambda e: (e['seq'], e['id']))
 
     def append_locked(self, events, kind, payload, actor, event_id=None):
@@ -240,10 +240,16 @@ def deadline(sample):
     try: return datetime.strptime(sample.get('collected', ''), STAMP) + timedelta(hours=96)
     except ValueError: return None
 
-def category(sample, now):
+_UNPARSED = object()
+
+
+def category(sample, now, *, due=_UNPARSED):
     if sample['done']: return 'done'
-    if sample.get('issue') or sample.get('conflicts') or not deadline(sample): return 'missing'
-    return 'expired' if deadline(sample) <= now else 'active'
+    if sample.get('issue') or sample.get('conflicts'): return 'missing'
+    if due is _UNPARSED:
+        due = deadline(sample)
+    if due is None: return 'missing'
+    return 'expired' if due <= now else 'active'
 
 def remaining(seconds):
     h, rem = divmod(max(0, int(seconds)), 3600)

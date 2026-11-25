@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-module="schedule">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lab Schedule</title>
@@ -72,7 +72,7 @@ td.drop-target{background:#e9dffc!important;outline-color:#6554c5}
 .add:hover,#people-list button:hover{background:#f2effb}
 dialog::backdrop{background:#21183166}
 </style>
-<header><div class="page-heading"><h1>Lab Schedule</h1><div class="actions"><button id="manage">人员管理</button><button id="schedule-settings" hidden>共享设置</button></div></div></header>
+<header><div class="page-heading"><h1>实验排班</h1><div class="actions"></div></div></header>
 <main>
 <div class="toolbar">
 <div class="controls"><h2 id="range"></h2><button id="prev" aria-label="上一周">‹</button><button id="next" aria-label="下一周">›</button><button id="current">本周</button><p class="foot" id="sync-status" role="status">正在连接共享排班…</p></div>
@@ -88,32 +88,13 @@ dialog::backdrop{background:#21183166}
 <label>日期<input type="date" name="date" required></label>
 <div class="pair"><label>开始时间<input type="time" name="start" required></label><label>结束时间<input type="time" name="end" required></label></div>
 <label>任务<input name="task" required maxlength="80"></label>
-<p id="error" role="alert"></p>
+<div class="quick-actions"><button type="button" id="related-assay">查看方法</button><button type="button" id="related-tasks">相关待办</button></div><p id="error" role="alert"></p>
 <div class="actions"><button type="button" class="delete" id="remove" hidden>删除</button><button type="button" id="cancel">取消</button><button class="primary">完成编辑</button></div>
 </form>
 </dialog>
-<dialog id="manager">
-<form id="people-form">
-<h2>人员管理</h2>
-<label>类别<select name="role"><option value="staff">实验员</option><option value="pi">PI</option></select></label>
-<ul id="people-list" aria-label="当前人员"></ul>
-<label>姓名<input name="name" maxlength="80" required></label>
-<label>管理密码<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
-<p id="manage-error" role="status"></p>
-<div id="personnel-actions" class="actions"><button type="button" id="close-manager">关闭</button><button type="submit" value="disable">停用</button><button type="submit" value="enable" class="primary">新增 / 恢复</button></div>
-</form>
-</dialog>
 <script>
-if (window.parent !== window && document.referrer) {
-  const parentOrigin = new URL(document.referrer).origin;
-  const button = document.getElementById('schedule-settings');
-  if (new URL(parentOrigin).hostname === '127.0.0.1') {
-    button.hidden = false;
-    button.onclick = () => window.parent.postMessage('schedule-settings', parentOrigin);
-  }
-}
 let personnel = {staff:[], pi:[]};
-const colors = [['#30765a','#e6f4e9'],['#416aa2','#e8f0fe'],['#946536','#fcf0df'],['#774590','#f3e8f8'],['#28777b','#e2f4f4']];
+const colors = [['#397557','#eaf3ed'],['#3c6fa3','#eaf1fa'],['#9a6728','#fbf1e3'],['#80529f','#f2ebf7'],['#a14f70','#f8eaf0']];
 const weekdays = ['周一','周二','周三','周四','周五','周六','周日'];
 const endpoint = '/api/schedule';
 const $ = id => document.getElementById(id);
@@ -235,54 +216,6 @@ function updateRoster(next) {
   filter.replaceChildren(new Option('全部 PI',''), ...names.map(name => new Option(name,name)));
   filter.value = names.includes(selected) ? selected : '';
 }
-const peopleForm = $('people-form');
-const peopleFields = peopleForm.elements;
-function showPeople() {
-  const list = $('people-list');
-  list.replaceChildren(...personnel[peopleFields.role.value].map(person => {
-    const row = element('li','');
-    const button = element('button',person.name + (person.active ? '' : '（已停用）'));
-    button.type = 'button';
-    button.onclick = () => { peopleFields.name.value = person.name; };
-    row.append(button);
-    return row;
-  }));
-}
-$('manage').onclick = () => {
-  if (!version) { refresh(); return; }
-  showPeople();
-  $('manage-error').textContent = '';
-  $('manager').showModal();
-};
-$('close-manager').onclick = () => $('manager').close();
-$('manager').addEventListener('close', () => { peopleFields.password.value = ''; });
-peopleFields.role.onchange = () => { peopleFields.name.value = ''; showPeople(); };
-peopleForm.onsubmit = async event => {
-  event.preventDefault();
-  const action = event.submitter;
-  if (!action || action.disabled) return;
-  const buttons = [...peopleForm.querySelectorAll('button[type=submit]')];
-  buttons.forEach(button => button.disabled = true);
-  try {
-    const payload = Object.fromEntries(new FormData(peopleForm));
-    const response = await scheduleRequest({
-      method:'PUT', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({...payload, active:action.value === 'enable'}),
-    }, '/api/personnel');
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error);
-    updateRoster(data.personnel);
-    showPeople();
-    render();
-    peopleFields.name.value = '';
-    $('manage-error').textContent = '名单已保存。';
-  } catch(error) {
-    $('manage-error').textContent = error.message || '暂时无法保存名单。';
-  } finally {
-    peopleFields.password.value = '';
-    buttons.forEach(button => button.disabled = false);
-  }
-};
 function element(tag, value, className) {
   const node = document.createElement(tag);
   node.textContent = value;
@@ -364,7 +297,7 @@ function edit(item, person = activeNames('staff')[0], date = today >= week && to
     const names = activeNames(role);
     if (item && !names.includes(item[role])) names.push(item[role]);
     if (!names.length) {
-      status('请先在人员管理中添加实验员和 PI。', 'error');
+      status('请先在 People 中添加 Analyst 和 PI。', 'error');
       return;
     }
     fields[role].replaceChildren(...names.map(name => new Option(name,name)));
@@ -446,6 +379,15 @@ $('remove').onclick = async () => {
     $('editor').close(); render();
   }
 };
+function related(panel){
+ const task=form.elements.task.value.trim();
+ const match=task.match(/\d{6}-\d{6}-FSA(?:-HGR)?/i);
+ const query=match?match[0]:task;
+ if(!query){$('error').textContent='先填写任务或项目号，再查看相关记录。';return;}
+ parent.postMessage({type:'workbench-open',panel,context:{query}},document.referrer?new URL(document.referrer).origin:'*');
+}
+$('related-assay').onclick=()=>related('assay');
+$('related-tasks').onclick=()=>related('tasks');
 $('cancel').onclick = () => $('editor').close();
 $('filter').onchange = render;
 $('new').onclick = () => edit(null);
@@ -454,8 +396,16 @@ $('next').onclick = () => { week = addDays(week,7); render(); };
 $('current').onclick = () => { week = monday(today); render(); };
 $('editor').addEventListener('cancel', event => { if (saving) event.preventDefault(); });
 $('editor').addEventListener('close', refresh);
-window.addEventListener('focus', refresh);
-setInterval(refresh, 30000);
+let panelVisible = true;
+const parentOrigin = document.referrer ? new URL(document.referrer).origin : '';
+const onScreen = () => !document.hidden && panelVisible;
+window.addEventListener('message', event => {
+  if (event.source !== parent || event.origin !== parentOrigin || event.data?.type !== 'panel-visibility') return;
+  panelVisible = Boolean(event.data.visible);
+  if (onScreen()) refresh();
+});
+window.addEventListener('focus', () => { if (onScreen()) refresh(); });
+setInterval(() => { if (onScreen()) refresh(); }, 30000);
 refresh();
 render();
 </script>

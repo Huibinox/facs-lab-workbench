@@ -13,10 +13,18 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "Samples"))
 import shutil
 from stability96_web import make_server as make_samples
-from stability96 import atomic_json
+from shared_storage import atomic_json
 from folder_picker import choose
 from extra_tools import Assay, PdfQueue, pdf
 from team_tasks import TeamTasks
+from inventory import Inventory
+from workload import Workload
+from people import PeopleStore
+from workbench_settings import WorkbenchSettings
+from home_dashboard import dashboard
+from data_root import apply_root
+import extra_tools
+from stability96_web import CONFIG as SAMPLE_CONFIG
 from sumatra_print import SumatraQueue, printers
 
 SETTINGS = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "FACS Lab Workbench" / "settings.json"
@@ -37,7 +45,10 @@ class Hub(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            pass
 
     def do_POST(self):
         origin = f"http://127.0.0.1:{self.server.server_port}"
@@ -49,6 +60,8 @@ class Hub(BaseHTTPRequestHandler):
                 raise ValueError("请求大小无效。")
             data = json.loads(self.rfile.read(length))
             actions = {
+                "/api/workbench/settings":self.server.settings.save,
+                "/api/theme":self.server.settings.save_theme,
                 "/api/tasks/settings":self.server.tasks.configure,
                 "/api/tasks/action":self.server.tasks.action,
                 "/api/assay/organize/scan":self.server.assay.organizer.scan,
@@ -60,6 +73,11 @@ class Hub(BaseHTTPRequestHandler):
                 "/api/pdf/scan":self.server.pdf.scan,
                 "/api/pdf/start":self.server.pdf.start,
                 "/api/pdf/continue":self.server.pdf.proceed,
+                "/api/inventory/action":self.server.inventory.action,
+                "/api/inventory/history":lambda d: self.server.inventory.history(d["id"]),
+                "/api/workload/action":self.server.workload.action,
+                "/api/workload/history":self.server.workload.history,
+                "/api/people/action":lambda d: self.server.people.action(d, self.server.tasks.settings().get("actor", "")),
             }
             if self.path in actions:
                 return self.send_json(200, actions[self.path](data))
@@ -89,6 +107,9 @@ class Hub(BaseHTTPRequestHandler):
         if self.path == "/api/settings":
             return self.send_json(200, {"schedule": str(schedule_root())})
         readers = {
+            "/api/home":lambda: dashboard(self.server),
+            "/api/workbench/settings":self.server.settings.listing,
+            "/api/theme":self.server.settings.theme,
             "/api/tasks":self.server.tasks.listing,
             "/api/assay":self.server.assay.listing,
             "/api/assay/organize":self.server.assay.organizer.state,
@@ -96,27 +117,53 @@ class Hub(BaseHTTPRequestHandler):
             "/api/pdf/settings":self.server.pdf.settings,
             "/api/pdf/printers":lambda: {"printers":printers()},
             "/api/pdf/printer":lambda: {"printer":pdf.default_printer()},
+            "/api/inventory":self.server.inventory.listing,
+            "/api/workload":self.server.workload.listing,
+            "/api/people":lambda: self.server.people.listing(self.server.tasks.settings().get("actor", "")),
         }
         if self.path in readers:
             try:
                 return self.send_json(200, readers[self.path]())
             except Exception as error:
                 return self.send_json(503, {"error":str(error)})
-        pages = {"/tasks":"tasks.html", "/assay":"assay.html", "/pdf":"pdf.html"}
+        if self.path == "/ui.js":
+            page = asset("ui.js")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(page)))
+            self.end_headers()
+            self.wfile.write(page)
+            return
+        pages = {"/home":"home.html", "/tasks":"tasks.html", "/assay":"assay.html", "/pdf":"pdf.html",
+                 "/inventory":"inventory.html", "/inventory/dashboard":"inventory_dashboard.html",
+                 "/workload":"workload.html", "/people":"people.html", "/settings":"settings.html"}
         if self.path in pages:
-            page = (ROOT / pages[self.path]).read_bytes()
+            page = asset(pages[self.path])
         elif self.path == "/":
             page = self.server.page
         else:
             self.send_error(404)
             return
-        page = page.replace(b"</style>", b"</style><style>" + (ROOT / "ui.css").read_bytes() + b"</style>", 1)
+        page = page.replace(b"{{THEME}}", self.server.settings.theme()["theme"].encode("ascii"))
+        page = page.replace(b"</style>", b"</style><style>" + asset("ui.css") + b"</style>", 1)
+        page = page.replace(b"</html>", b"<script>" + asset("bridge.js") + b"</script></html>")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(page)))
         self.end_headers()
         self.wfile.write(page)
+
+
+_ASSETS = {}
+
+
+def asset(name):
+    """Page files are read from the app folder once per run instead of on every request."""
+    if name not in _ASSETS:
+        _ASSETS[name] = (ROOT / name).read_bytes()
+    return _ASSETS[name]
 
 
 def find_chrome():
@@ -150,9 +197,15 @@ def run_window(chrome, hub, samples, schedule):
     template = (ROOT / "hub.html").read_text(encoding="utf-8")
     hub.page = template.replace("{{SAMPLES}}", str(samples.server_port)).replace(
         "{{SCHEDULE}}", str(schedule.server_port)).encode()
+    hub.schedule_store = schedule.store
+    hub.sample_dashboard = samples.dashboard
     hub.tasks = TeamTasks(schedule)
+    hub.people = PeopleStore(schedule.store)
+    hub.inventory = Inventory(hub.tasks)
+    hub.workload = Workload(hub.tasks)
     hub.assay = Assay()
     hub.pdf = SumatraQueue()
+    hub.settings = WorkbenchSettings(hub, samples, schedule, SETTINGS)
     services = (hub, samples, schedule)
     threads = [threading.Thread(target=service.serve_forever, daemon=True) for service in services]
     for thread in threads:
@@ -174,6 +227,8 @@ def run_window(chrome, hub, samples, schedule):
 
 
 def main():
+    tasks_config = SETTINGS.parent / "tasks.json"
+    apply_root(SETTINGS, SAMPLE_CONFIG, tasks_config, extra_tools.CONFIG)
     chrome = find_chrome()
     if chrome is None:
         print("Google Chrome is required to open FACS Lab Workbench.")

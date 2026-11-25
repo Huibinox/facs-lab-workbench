@@ -23,15 +23,17 @@ def digest(path):
     return h.hexdigest()
 
 
-def word_metadata(path):
+def word_metadata(path, archive=None):
     if path.suffix.lower() != '.docx':
         return '', [], '旧版 .doc 无法直接读取正文，有效期待人工填写。' if path.suffix.lower() == '.doc' else ''
-    with zipfile.ZipFile(path) as z:
-        # Limit decompression of malformed archives.
-        parts = [n for n in z.namelist() if re.fullmatch(r'word/(document|header\d+|footer\d+)\.xml', n)]
-        if sum(z.getinfo(n).file_size for n in parts) > 32 * 1024 * 1024:
-            raise ValueError('Word 正文过大，请人工核对。')
-        roots = [ET.fromstring(z.read(n)) for n in parts]
+    if archive is None:
+        with zipfile.ZipFile(path) as doc:
+            return word_metadata(path, archive=doc)
+    # Limit decompression of malformed archives.
+    parts = [n for n in archive.namelist() if re.fullmatch(r'word/(document|header\d+|footer\d+)\.xml', n)]
+    if sum(archive.getinfo(n).file_size for n in parts) > 32 * 1024 * 1024:
+        raise ValueError('Word 正文过大，请人工核对。')
+    roots = [ET.fromstring(archive.read(n)) for n in parts]
     ns = {'w':'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
     paragraphs = [''.join(p.itertext()) for root in roots for p in root.findall('.//w:p', ns)]
     label = re.compile(r'expir(?:y|ation)?|exp\.?\s*date|有效期|过期日期|失效日期', re.I)

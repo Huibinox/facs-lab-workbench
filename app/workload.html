@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="zh-CN" data-module="workload"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Workload</title><style>
+/* Base look comes from ui.css (injected by workbench). Only module-specific styles below. */
+.toolbar,.actions,.tabs,.filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.toolbar{justify-content:space-between}
+.panel{overflow:hidden}
+.tabs{gap:4px}.tabs button{border-color:transparent;background:transparent;color:var(--muted);font-weight:600;min-height:36px}
+.tabs button[aria-pressed=true]{background:#eee9fa;color:#433182}
+.tabs button b{font-weight:600;margin-left:6px;font-variant-numeric:tabular-nums}
+.sub{padding:0 16px 14px;border-bottom:1px solid var(--line);justify-content:space-between}
+.week{display:flex;align-items:center;gap:6px}
+.week strong{min-width:190px;text-align:center;font-variant-numeric:tabular-nums}
+.week button{min-width:40px}
+#search,#pSearch{width:240px}
+.stack{display:grid;gap:20px}
+.metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:0}
+.metric+.metric{border-left:1px solid var(--line)}
+.metric span{display:block;color:var(--muted);font-size:12px}
+.metric strong{display:block;line-height:1.2;margin-top:6px;font-variant-numeric:tabular-nums}
+.table{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}
+th,td{padding:12px 16px;border-top:1px solid var(--line);vertical-align:middle}
+thead th{font-size:12px;white-space:nowrap;border-top:0}
+tbody tr:hover{background:#faf9fd}
+tfoot td{font-weight:650;background:#faf9fd}
+td small,th small{display:block;color:var(--muted);font-size:12px;margin-top:3px;font-weight:400}
+.nw{white-space:nowrap}.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.name{font-weight:600;color:#302b42}
+td button{min-height:34px}
+.day td{background:#f7f6fa;font-size:12px;font-weight:650;color:#5a586c;padding-block:7px}
+.badge{display:inline-block;padding:3px 8px;border-radius:6px;font-size:11px;font-weight:600;white-space:nowrap;margin-left:6px;vertical-align:1px}
+.b-temp{background:#fff3db;color:#79520c}.b-internal{background:#f0eff4;color:#696477}.b-todo{background:#fbeae9;color:#963c37}.b-formal{background:#edf5f0;color:#35624a}
+.empty{text-align:center;color:var(--muted);padding:36px}
+.zero{color:#c4c1cf}
+#status{margin:0 2px;color:var(--muted);min-height:1.2em}.error{color:#963c37!important}
+dialog{width:min(760px,calc(100% - 24px))}
+dialog h2{margin:0 0 18px}
+.form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 16px}
+.form label{display:grid;gap:6px;font-size:12px;color:var(--muted)}
+.form .wide{grid-column:1/-1}.form .two{grid-column:span 2}
+.form input,.form select{width:100%;min-width:0;color:#252732}
+.pinfo{grid-column:1/-1;display:flex;gap:18px;flex-wrap:wrap;font-size:12px;color:var(--muted);background:#faf9fd;border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:38px;align-items:center}
+.pinfo b{color:#302b42;font-weight:600;margin-left:4px}
+.linkish{border:0;background:none;padding:0;min-height:0;color:#433182;font-weight:600;font-size:12px;justify-self:start}
+.linkish:hover:not(:disabled){background:none!important;text-decoration:underline}
+dialog .actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px}dialog .actions .left{margin-right:auto}
+.danger{color:#963c37}
+.hint{font-size:12px;margin:12px 0 0;color:var(--muted)}
+.hist{max-height:170px;overflow:auto;font-size:12px;margin-top:12px;border-top:1px solid var(--line);padding-top:10px;line-height:1.7}
+@media(max-width:900px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.form{grid-template-columns:1fr 1fr}}
+
+.metrics{border-radius:12px}.metric{padding:14px 18px}.metric strong{font-size:25px;font-weight:600}.week strong{font-size:14px;font-weight:600}.toolbar.sub{gap:14px}.table{max-height:59vh}#records table{min-width:1120px}#projects table{min-width:1000px}
+</style>
+<header><div class="page-heading"><h1>工作量</h1></div></header>
+<main class="wrap"><div class="stack">
+  <div class="metrics" id="metrics"></div>
+  <section class="panel">
+    <div class="toolbar">
+      <div class="toolbar-heading">
+        <div class="tabs" id="views"><button data-v="records" aria-pressed="true">记录</button><button data-v="summary" aria-pressed="false">汇总</button><button data-v="projects" aria-pressed="false">项目</button></div>
+        <p id="connection" class="connection-badge" role="status">正在读取…</p>
+      </div>
+      <div class="actions"><button id="export">导出 CSV</button><button id="newEntry" class="primary">新增记录</button></div>
+    </div>
+
+    <div id="v-records">
+      <div class="toolbar sub">
+        <div class="week"><button id="prev" aria-label="上一周">‹</button><strong id="weekLabel"></strong><button id="next" aria-label="下一周">›</button><button id="thisWeek">本周</button></div>
+        <div class="filters"><button id="my-records">我的记录</button><button id="record-layout" aria-pressed="false">按项目汇总</button><select id="opFilter" aria-label="实验员"></select><input id="search" type="search" placeholder="搜索项目、Run、备注…"></div>
+      </div>
+      <div class="table" id="records"></div>
+    </div>
+
+    <div id="v-summary" hidden>
+      <div class="toolbar sub">
+        <div class="tabs" id="groupBy"><button data-g="operator" aria-pressed="true">按实验员</button><button data-g="pi" aria-pressed="false">按 PI</button><button data-g="project" aria-pressed="false">按项目</button></div>
+        <div class="filters">
+          <select id="range"><option value="4">最近 4 周</option><option value="8" selected>最近 8 周</option><option value="13">最近 13 周</option><option value="0">全部</option></select>
+          <select id="measure"><option value="workload">Workload</option><option value="weighted">Workload × 系数</option><option value="samples">样本数</option><option value="count">记录数</option></select>
+        </div>
+      </div>
+      <div class="table" id="summary"></div>
+    </div>
+
+    <div id="v-projects" hidden>
+      <div class="toolbar sub">
+        <div class="tabs" id="pFilter"><button data-p="all" aria-pressed="true">全部</button><button data-p="formal" aria-pressed="false">正式</button><button data-p="temp" aria-pressed="false">临时</button><button data-p="todo" aria-pressed="false">待补全</button></div>
+        <div class="filters"><input id="pSearch" type="search" placeholder="搜索 BAS 号、客户、PI…"><button id="exportProjects">导出项目</button><button id="newProject">新建项目</button></div>
+      </div>
+      <div class="table" id="projects"></div>
+    </div>
+  </section>
+  <p id="status" role="status"></p>
+</div></main>
+
+<datalist id="projectList"></datalist>
+
+<dialog id="entryDlg"><form id="entryForm" method="dialog">
+  <h2 id="entryTitle">新增记录</h2>
+  <div class="form">
+    <label>日期 *<input name="date" type="date" required></label>
+    <label>实验员 *<select name="operator" required></select></label>
+    <label>Run 号<input name="run" placeholder="Run 49" autocomplete="off"></label>
+    <label class="two">项目 *<input name="projectLabel" list="projectList" required autocomplete="off" placeholder="输入 BAS 号或名称搜索"></label>
+    <label>&nbsp;<button type="button" class="linkish" id="quickProject">找不到？新建临时项目</button></label>
+    <div class="pinfo" id="pinfo">选择项目后自动带出客户、Assay、PI、Analyte、系数</div>
+    <label>样本数<input name="samples" type="number" min="0" step="1"></label>
+    <label>Workload *<input name="workload" type="number" min="0" step="0.5" required></label>
+    <label>Failed 原因<input name="failed"></label>
+    <label class="wide">备注<input name="note" placeholder="如：整理 Folder、人员验证"></label>
+  </div>
+  <p class="hint" id="entryHint"></p>
+  <div class="actions">
+    <button type="button" class="danger left" id="deleteEntry">删除</button>
+    <button type="button" id="entryHistory">修改记录</button>
+    <button type="button" data-close>取消</button>
+    <button type="button" id="saveNext">保存并继续</button>
+    <button type="button" class="primary" id="saveEntry">保存</button>
+  </div>
+  <div class="hist" id="entryHist" hidden></div>
+</form></dialog>
+
+<dialog id="projectDlg"><form id="projectForm" method="dialog">
+  <h2 id="projectTitle">新建项目</h2>
+  <div class="form">
+    <label class="two">BAS 号 / 项目名称 *<input name="code" required autocomplete="off"></label>
+    <label>状态<select name="status"><option value="temp">临时</option><option value="formal">正式</option><option value="internal">非项目工作</option></select></label>
+    <label>客户<input name="customer"></label>
+    <label>项目类型<select name="type"><option></option></select></label>
+    <label>Panel数（系数）<input name="panels" type="number" min="0" step="1"></label>
+    <label>PI（可多选）<select name="pi" multiple size="4"></select></label>
+    <label>Analyte<input name="analyte"></label>
+    <label>PM<input name="pm"></label>
+    <label>合同号<input name="contract"></label>
+    <label>Clinical No<input name="clinical"></label>
+    <label>GLP / Non-GLP<select name="glp"><option></option><option>GLP</option><option>Non-GLP</option></select></label>
+    <label>Sample type<input name="sample_type"></label>
+    <label>优先级<select name="priority"><option></option><option>普通</option><option>中度</option><option>紧急</option></select></label>
+    <label class="wide">Comment<input name="comment"></label>
+  </div>
+  <p class="hint" id="projectHint"></p>
+  <div class="actions">
+    <button type="button" class="danger left" id="mergeProject">合并到…</button>
+    <button type="button" id="projectHistory">修改记录</button>
+    <button type="button" data-close>取消</button>
+    <button type="button" class="primary" id="saveProject">保存</button>
+  </div>
+  <div class="hist" id="projectHist" hidden></div>
+</form></dialog>
+
+<dialog id="mergeDlg"><form method="dialog">
+  <h2>合并项目</h2>
+  <p class="hint" id="mergeText"></p>
+  <div class="form"><label class="wide">合并到<input id="mergeInto" list="projectList" autocomplete="off" placeholder="选择保留的项目"></label></div>
+  <p class="hint">合并后，原项目的所有记录都会归到目标项目，原项目停用。</p>
+  <div class="actions"><button type="button" data-close>取消</button><button type="button" class="primary" id="mergeGo">合并</button></div>
+</form></dialog>
+
+<script src="/ui.js"></script><script>
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const onScreen = () => !document.hidden && !(window.frameElement && window.frameElement.hidden);
+const idle = () => !document.querySelector('dialog[open]');
+let D = null, view = 'records', week = null, group = 'operator', pFilter = 'all', editing = null, editingProject = null, loading = false;
+let projectTotals = false;
+let P = new Map();                         // id -> project
+
+// ---------- dates / weeks (Monday start, ISO week number) ----------
+const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const monday = s => { const d = parse(s); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return iso(d); };
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+function weekNo(mon) { const d = parse(addDays(mon, 3)); const jan4 = new Date(d.getFullYear(), 0, 4);
+  return [d.getFullYear(), 1 + Math.round(((d - jan4) / 864e5 - 3 + (jan4.getDay() + 6) % 7) / 7)]; }
+const weekName = mon => { const [y, w] = weekNo(mon); return `${y}-W${String(w).padStart(2, '0')}`; };
+const md = s => s.slice(5).replace('-', '/');
+
+// ---------- helpers ----------
+const factor = p => (p && p.panels !== '' && p.panels != null && Number(p.panels) > 0) ? Number(p.panels) : 1;
+const weighted = e => (Number(e.workload) || 0) * factor(P.get(e.project));
+const todo = p => p.status === 'temp' || (p.status === 'formal' && (!p.customer || !p.pi || !p.type));
+const label = p => p.status === 'temp' ? `${p.code} · ${[p.customer, p.type].filter(Boolean).join(' ')} (${p.temp_no || '临时'})`
+  : p.status === 'internal' ? p.code : p.code;
+const badge = p => !p ? '' : p.status === 'temp' ? '<span class="badge b-temp">临时</span>'
+  : p.status === 'internal' ? '<span class="badge b-internal">非项目</span>' : (todo(p) ? '<span class="badge b-todo">待补全</span>' : '');
+const fmt = n => Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, '');
+const STATUS_NAME = {formal: '正式', temp: '临时', internal: '非项目'};
+function status(t, err = false) { $('#status').textContent = t || ''; $('#status').classList.toggle('error', err); }
+
+const api=WorkbenchUI.api;
+
+function apply(data) {
+  D = data; P = new Map(D.projects.map(p => [p.id, p]));
+  if (!week) week = monday(D.today);
+  $('#connection').textContent = '共享盘已连接 · ' + (D.actor || '未设置姓名') + (D.is_admin ? ' · 管理员' : '');
+  $('#projectList').innerHTML = D.projects.slice().sort((a, b) => (a.status === 'internal') - (b.status === 'internal') || a.code.localeCompare(b.code))
+    .map(p => `<option value="${esc(label(p))}">${esc([p.customer, p.type, p.pi].filter(Boolean).join(' · '))}</option>`).join('');
+  const sel = $('#opFilter').value;
+  $('#opFilter').innerHTML = '<option value="">全部实验员</option>' + D.operators.map(o => `<option${o === sel ? ' selected' : ''}>${esc(o)}</option>`).join('');
+  $('#projectForm').elements.type.innerHTML = '<option></option>' + D.types.map(t => `<option>${t}</option>`).join('');
+  const pi=$('#projectForm').elements.pi, chosen=[...pi.selectedOptions].map(o=>o.value); pi.replaceChildren(...D.pis.map(n=>new Option(n,n))); [...pi.options].forEach(o=>o.selected=chosen.includes(o.value));
+  render();
+}
+async function load() {
+  if (loading) return; loading = true;
+  try { apply(await api('/api/workload')); }
+  catch (e) { $('#connection').textContent = '共享盘未连接'; status(e.message, true); }
+  finally { loading = false; }
+}
+const byLabel = text => D.projects.find(p => label(p) === text.trim()) || D.projects.find(p => p.code.toLowerCase() === text.trim().toLowerCase());
+
+// ---------- render ----------
+function render() {
+  if (!D) return;
+  for (const v of ['records', 'summary', 'projects']) $('#v-' + v).hidden = v !== view;
+  document.querySelectorAll('#views button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === view)));
+  renderMetrics();
+  if (view === 'records') renderRecords(); else if (view === 'summary') renderSummary(); else renderProjects();
+}
+function weekEntries() { const end = addDays(week, 6); return D.entries.filter(e => e.date >= week && e.date <= end); }
+function renderMetrics() {
+  const list = weekEntries(), mine = list.filter(e => e.operator === D.actor);
+  const sum = (l, f) => l.reduce((a, e) => a + (Number(f(e)) || 0), 0);
+  const m = (v, l) => `<div class="metric"><span>${l}</span><strong>${v}</strong></div>`;
+  const w = week === monday(D.today) ? '本周' : weekName(week);
+  $('#metrics').innerHTML = m(list.length, w + ' 记录') + m(fmt(sum(list, e => e.samples)), w + ' 样本数') + m(fmt(sum(list, e => e.workload)), w + ' Workload')
+    + m(fmt(sum(list, weighted)), w + ' Workload × 系数') + m(fmt(sum(mine, e => e.workload)), '我的 Workload（' + w + '）');
+  $('#weekLabel').textContent = `${weekName(week)} · ${md(week)}–${md(addDays(week, 6))}`;
+}
+function renderRecords() {
+  const op = $('#opFilter').value, q = $('#search').value.trim().toLowerCase();
+  const list = weekEntries().filter(e => (!op || e.operator === op) && (!q || [P.get(e.project)?.code, P.get(e.project)?.customer, e.run, e.note, e.failed, e.operator].join(' ').toLowerCase().includes(q)))
+    .sort((a, b) => b.date.localeCompare(a.date) || a.operator.localeCompare(b.operator));
+  if (!list.length) { $('#records').innerHTML = '<p class="empty">这一周还没有记录。点击“新增记录”。</p>'; return; }
+  if (projectTotals) { renderProjectTotals(list); return; }
+  let rows = '', day = '';
+  const days = ['日', '一', '二', '三', '四', '五', '六'];
+  for (const e of list) {
+    if (e.date !== day) { day = e.date; const dl = list.filter(x => x.date === day);
+      rows += `<tr class="day"><td colspan="10">${day} 周${days[parse(day).getDay()]} · ${dl.length} 条 · Workload ${fmt(dl.reduce((a, x) => a + (Number(x.workload) || 0), 0))}</td></tr>`; }
+    const p = P.get(e.project) || {code: '（已停用项目）'};
+    rows += `<tr><td class="nw">${esc(e.operator)}</td><td><button class="link-action" data-method="${esc(p.code)}">${esc(p.code)}</button>${badge(p)}<small>${esc([p.customer, p.type].filter(Boolean).join(' · '))}</small></td>
+      <td>${esc(p.pi)}</td><td>${esc(p.analyte)}</td><td class="nw">${esc(e.run) || '—'}</td><td class="num">${esc(e.samples)}</td><td class="num">${esc(e.workload)}</td>
+      <td class="num">${fmt(weighted(e))}<small>×${factor(p)}</small></td><td>${esc(e.failed ? 'Failed：' + e.failed : '')}${e.failed && e.note ? '<br>' : ''}${esc(e.note)}</td>
+      <td class="nw"><button data-edit="${e.id}">编辑</button></td></tr>`;
+  }
+  const s = f => fmt(list.reduce((a, e) => a + (Number(f(e)) || 0), 0));
+  $('#records').innerHTML = `<table><thead><tr><th>实验员</th><th>项目</th><th>PI</th><th>Analyte</th><th>Run</th><th class="num">样本数</th><th class="num">Workload</th><th class="num">× 系数</th><th>Failed / 备注</th><th>操作</th></tr></thead>
+    <tbody>${rows}</tbody><tfoot><tr><td colspan="5">合计 ${list.length} 条</td><td class="num">${s(e => e.samples)}</td><td class="num">${s(e => e.workload)}</td><td class="num">${s(weighted)}</td><td colspan="2"></td></tr></tfoot></table>`;
+}
+function renderProjectTotals(entries) {
+  const totals = new Map();
+  for (const entry of entries) {
+    if (!totals.has(entry.project)) totals.set(entry.project, {count:0, samples:0, workload:0});
+    const total = totals.get(entry.project);
+    total.count++;
+    total.samples += Number(entry.samples) || 0;
+    total.workload += Number(entry.workload) || 0;
+  }
+  const rows = [...totals].sort(([a], [b]) => (P.get(a)?.code || a).localeCompare(P.get(b)?.code || b));
+  $('#records').innerHTML = '<table><thead><tr><th>项目</th><th class="num">记录数</th><th class="num">Workload</th><th class="num">样本数</th></tr></thead><tbody>'
+    + rows.map(([id, total]) => {
+      const project = P.get(id);
+      return `<tr><td>${esc(project?.code || id)}${badge(project)}</td><td class="num">${total.count}</td><td class="num">${fmt(total.workload)}</td><td class="num">${fmt(total.samples)}</td></tr>`;
+    }).join('')
+    + `</tbody><tfoot><tr><td>合计 ${rows.length} 个项目</td><td class="num">${entries.length}</td><td class="num">${fmt(entries.reduce((sum,e)=>sum+(Number(e.workload)||0),0))}</td><td class="num">${fmt(entries.reduce((sum,e)=>sum+(Number(e.samples)||0),0))}</td></tr></tfoot></table>`;
+}
+function setRecordLayout(grouped) {
+  projectTotals = grouped;
+  $('#record-layout').textContent = grouped ? '逐条记录' : '按项目汇总';
+  $('#record-layout').setAttribute('aria-pressed', String(grouped));
+}
+function renderSummary() {
+  document.querySelectorAll('#groupBy button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.g === group)));
+  const n = Number($('#range').value), measure = $('#measure').value;
+  const last = monday(D.today);
+  let weeks = [];
+  if (n) for (let i = n - 1; i >= 0; i--) weeks.push(addDays(last, -7 * i));
+  else weeks = [...new Set(D.entries.map(e => monday(e.date)))].sort();
+  const set = new Set(weeks);
+  const val = e => measure === 'workload' ? Number(e.workload) || 0 : measure === 'samples' ? Number(e.samples) || 0 : measure === 'weighted' ? weighted(e) : 1;
+  const keysFor = e => group === 'operator' ? [e.operator] : group === 'pi' ? ((P.get(e.project)?.pi || '（未填 PI）').split(/\s*\/\s*/)) : [P.get(e.project)?.code || '（已停用项目）'];
+  const table = new Map();
+  for (const e of D.entries) { const w = monday(e.date); if (!set.has(w)) continue;
+    for(const k of keysFor(e)){if (!table.has(k)) table.set(k, new Map()); const r = table.get(k); r.set(w, (r.get(w) || 0) + val(e));} }
+  if (!table.size) { $('#summary').innerHTML = '<p class="empty">所选范围内没有记录。</p>'; return; }
+  const total = r => weeks.reduce((a, w) => a + (r.get(w) || 0), 0);
+  const keys = [...table.keys()].sort((a, b) => total(table.get(b)) - total(table.get(a)));
+  const cell = v => v ? fmt(v) : '<span class="zero">–</span>';
+  const head = weeks.map(w => `<th class="num" title="${w} 起">${weekName(w).slice(5)}<small>${md(w)}</small></th>`).join('');
+  const body = keys.map(k => { const r = table.get(k); const p = group === 'project' ? D.projects.find(x => x.code === k) : null;
+    return `<tr><td class="nw"><span class="name">${esc(k)}</span>${p ? badge(p) : ''}</td>${weeks.map(w => `<td class="num">${cell(r.get(w))}</td>`).join('')}<td class="num"><b>${fmt(total(r))}</b></td></tr>`; }).join('');
+  const foot = weeks.map(w => `<td class="num">${cell(keys.reduce((a, k) => a + (table.get(k).get(w) || 0), 0))}</td>`).join('');
+  $('#summary').innerHTML = `<table><thead><tr><th>${{operator: '实验员', pi: 'PI', project: '项目'}[group]}</th>${head}<th class="num">合计</th></tr></thead><tbody>${body}</tbody>
+    <tfoot><tr><td>合计</td>${foot}<td class="num">${fmt(keys.reduce((a, k) => a + total(table.get(k)), 0))}</td></tr></tfoot></table>`;
+}
+function projectStats() {
+  const count = new Map(), lastDay = new Map();
+  for (const e of D.entries) { count.set(e.project, (count.get(e.project) || 0) + 1); if ((lastDay.get(e.project) || '') < e.date) lastDay.set(e.project, e.date); }
+  return {count, lastDay};
+}
+function visibleProjects() {
+  const q = $('#pSearch').value.trim().toLowerCase(), {lastDay} = projectStats();
+  return D.projects.filter(p => (pFilter === 'all' || (pFilter === 'todo' ? todo(p) : p.status === pFilter))
+      && (!q || [p.code, p.customer, p.pi, p.analyte, p.contract, p.clinical, p.temp_no].join(' ').toLowerCase().includes(q)))
+    .sort((a, b) => (lastDay.get(b.id) || '').localeCompare(lastDay.get(a.id) || '') || a.code.localeCompare(b.code));
+}
+function renderProjects() {
+  document.querySelectorAll('#pFilter button').forEach(b => {
+    const n = D.projects.filter(p => b.dataset.p === 'all' || (b.dataset.p === 'todo' ? todo(p) : p.status === b.dataset.p)).length;
+    b.innerHTML = `${{all: '全部', formal: '正式', temp: '临时', todo: '待补全'}[b.dataset.p]}<b>${n}</b>`;
+    b.setAttribute('aria-pressed', String(b.dataset.p === pFilter)); });
+  const {count, lastDay} = projectStats(), list = visibleProjects();
+  $('#projects').innerHTML = list.length ? `<table><thead><tr><th>BAS 号 / 名称</th><th>客户</th><th>类型</th><th>PI</th><th>Analyte</th><th class="num">系数</th><th class="num">记录</th><th>最近记录</th><th>操作</th></tr></thead><tbody>
+    ${list.map(p => `<tr><td><button class="link-action" data-method="${esc(p.code)}">${esc(p.code)}</button>${badge(p)}${p.temp_no ? `<small>${p.status === 'temp' ? '' : '原 '}${esc(p.temp_no)}</small>` : ''}</td><td>${esc(p.customer)}</td><td class="nw">${esc(p.type)}</td>
+      <td>${esc(p.pi)}</td><td>${esc(p.analyte)}</td><td class="num">${p.panels === '' || p.panels == null ? '<span class="zero">1</span>' : esc(p.panels)}</td>
+      <td class="num">${count.get(p.id) || 0}</td><td class="nw">${esc(lastDay.get(p.id) || '—')}</td><td class="nw"><button data-project="${p.id}">编辑</button></td></tr>`).join('')}
+    </tbody></table>` : '<p class="empty">没有符合条件的项目。</p>';
+}
+
+// ---------- entry dialog ----------
+function showInfo() {
+  const p = byLabel($('#entryForm').elements.projectLabel.value);
+  $('#pinfo').innerHTML = p ? `客户<b>${esc(p.customer || '—')}</b> Assay<b>${esc(p.type || '—')}</b> PI<b>${esc(p.pi || '—')}</b> Analyte<b>${esc(p.analyte || '—')}</b> 系数<b>${factor(p)}</b>${badge(p)}`
+    : '选择项目后自动带出客户、Assay、PI、Analyte、系数';
+}
+function openEntry(e, keep) {
+  editing = e; const f = $('#entryForm');
+  const oldOperator=e?.operator||keep?.operator||D.actor||''; f.elements.operator.replaceChildren(...D.analysts.map(n=>new Option(n,n)),...(oldOperator&&!D.analysts.includes(oldOperator)?[new Option(oldOperator+'（已停用）',oldOperator)]:[]));
+  const v = e ? {...e, projectLabel: P.get(e.project) ? label(P.get(e.project)) : ''}
+    : {date: keep?.date || (week <= D.today && D.today <= addDays(week, 6) ? D.today : week), operator: keep?.operator || D.actor || ''};
+  for (const el of f.elements) if (el.name) el.value = v[el.name] ?? '';
+  $('#entryTitle').textContent = e ? '编辑记录' : '新增记录';
+  $('#entryHint').classList.remove('error');
+  $('#entryHint').textContent = e ? `由 ${e.created_by} 于 ${e.created_at.slice(0, 16).replace('T', ' ')} 创建` : 'Run 号填数字即可，会统一成“Run 49”格式；整理 Folder 等可选“非项目工作”。';
+  $('#deleteEntry').hidden = $('#entryHistory').hidden = !e; $('#saveNext').hidden = !!e; $('#entryHist').hidden = true;
+  showInfo();
+  if (!$('#entryDlg').open) $('#entryDlg').showModal();
+  f.elements.projectLabel.focus();
+}
+async function saveEntry(next) {
+  const f = $('#entryForm'); if (!f.reportValidity()) return;
+  const p = byLabel(f.elements.projectLabel.value);
+  if (!p) { $('#entryHint').textContent = '项目不在清单里：请从下拉中选择，或点“新建临时项目”。'; $('#entryHint').classList.add('error'); return; }
+  const body = Object.fromEntries([...f.elements].filter(x => x.name && x.name !== 'projectLabel').map(x => [x.name, x.value]));
+  body.project = p.id;
+  Object.assign(body, editing ? {kind: 'entry_update', id: editing.id, revision: editing.revision} : {kind: 'entry_create'});
+  try {
+    apply(await api('/api/workload/action', body));
+    status(editing ? '已保存。' : `已添加：${body.date} ${p.code}`);
+    if (next) openEntry(null, {date: body.date, operator: body.operator}); else $('#entryDlg').close();
+  } catch (err) { $('#entryHint').textContent = err.message; $('#entryHint').classList.add('error'); }
+}
+
+// ---------- project dialog ----------
+function openProject(p, quick) {
+  editingProject = p; const f = $('#projectForm');
+  const v = p || {status: 'temp', code: quick || ''};
+  for (const el of f.elements) if (el.name && el.name !== 'pi') el.value = v[el.name] ?? '';
+  const selectedPis=String(v.pi||'').split(/\s*\/\s*/).filter(Boolean);
+  f.elements.pi.replaceChildren(...D.pis.map(n=>new Option(n,n)),...selectedPis.filter(n=>!D.pis.includes(n)).map(n=>new Option(n+'（已停用）',n)));
+  [...f.elements.pi.options].forEach(o=>o.selected=selectedPis.includes(o.value));
+  const lockFormal = !D.is_admin;
+  f.elements.status.querySelector('[value=formal]').disabled = lockFormal && !(p && p.status === 'formal');
+  f.elements.code.readOnly = lockFormal && p && p.status === 'formal';
+  f.elements.status.disabled = lockFormal && p && p.status === 'formal';
+  $('#projectTitle').textContent = p ? `编辑项目 · ${p.code}` : '新建项目';
+  $('#projectHint').classList.remove('error');
+  $('#projectHint').textContent = p?.status === 'temp' ? `${p.temp_no || ''} 临时项目：拿到正式 BAS 号后，${D.is_admin ? '把状态改为“正式”并填入 BAS 号即可，历史记录自动跟随。' : '请管理员转为正式，历史记录会自动跟随。'}`
+    : !p ? '没有正式 BAS 号时先建临时项目；正式项目需管理员新建。' : '';
+  $('#mergeProject').hidden = !p || !D.is_admin; $('#projectHistory').hidden = !p; $('#projectHist').hidden = true;
+  $('#projectDlg').showModal();
+}
+async function saveProject() {
+  const f = $('#projectForm'); if (!f.reportValidity()) return;
+  const body = Object.fromEntries([...f.elements].filter(x => x.name && x.name !== 'pi').map(x => [x.name, x.value]));
+  body.pi=[...f.elements.pi.selectedOptions].map(o=>o.value);
+  if (f.elements.status.disabled) body.status = editingProject.status;
+  Object.assign(body, editingProject ? {kind: 'project_update', id: editingProject.id, revision: editingProject.revision} : {kind: 'project_create'});
+  try {
+    const data = await api('/api/workload/action', body);
+    apply(data); $('#projectDlg').close(); status('项目已保存。');
+    if ($('#entryDlg').open && !editingProject) {                 // came from the entry form: pick the new project
+      const created = data.projects.filter(p => p.code === body.code.trim()).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+      if (created) { $('#entryForm').elements.projectLabel.value = label(created); showInfo(); }
+    }
+  } catch (err) { $('#projectHint').textContent = err.message; $('#projectHint').classList.add('error'); }
+}
+async function history(type, id, box) {
+  try { const r = await api('/api/workload/history', {type, id});
+    box.innerHTML = r.history.slice().reverse().map(h => `<div>${esc(h.at.slice(0, 16).replace('T', ' '))} · ${esc(h.actor)} · ${esc(h.kind)} ${esc(Object.entries(h.changes || {}).map(([k, v]) => Array.isArray(v) ? `${k}: ${v[0]} → ${v[1]}` : `${k}: ${v}`).join('；'))}</div>`).join('') || '无记录';
+    box.hidden = false; } catch (e) { box.textContent = e.message; box.hidden = false; }
+}
+
+// ---------- export ----------
+function downloadCsv(name, cols, rows) {
+  const q = v => { v = String(v ?? ''); return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+  const text = [cols, ...rows].map(r => r.map(q).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + text], {type: 'text/csv;charset=utf-8'}));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function exportCsv() {
+  const rows = D.entries.slice().sort((a, b) => a.date.localeCompare(b.date)).map(e => { const p = P.get(e.project) || {};
+    return [e.date, weekName(monday(e.date)), p.code, STATUS_NAME[p.status] || '', p.customer, p.type, factor(p), p.pi, p.analyte,
+      e.operator, e.run, e.samples, e.workload, weighted(e), e.failed, e.note]; });
+  downloadCsv(`FACS_Workload_${D.today}.csv`, ['Date', 'Week', 'Study Number', '状态', '客户', 'Assay Type', '系数', 'PI', 'Analyte', 'Operator',
+    'Run number', '样本数', 'workload', '乘以系数工作量', 'Failed 原因', '备注'], rows);
+  status(`已导出 ${rows.length} 条记录。`);
+}
+function exportProjects() {
+  const {count, lastDay} = projectStats(), list = visibleProjects();
+  const total = new Map();
+  for (const e of D.entries) total.set(e.project, (total.get(e.project) || 0) + (Number(e.workload) || 0));
+  const rows = list.map(p => [STATUS_NAME[p.status] || '', p.temp_no || '', p.code, p.customer, p.contract, p.clinical, p.pi, p.analyte,
+    p.type, p.glp, p.sample_type, p.panels, factor(p), p.priority, p.pm, p.comment, todo(p) ? '是' : '',
+    count.get(p.id) || 0, fmt(total.get(p.id) || 0), lastDay.get(p.id) || '', p.created_by, (p.created_at || '').slice(0, 10)]);
+  const scope = pFilter === 'all' && !$('#pSearch').value.trim() ? '' : '_筛选';
+  downloadCsv(`FACS_项目列表${scope}_${D.today}.csv`, ['状态', '临时编号', 'BAS 号 / 名称', '客户', '合同号', 'Clinical No', 'PI', 'Analyte',
+    '项目类型', 'GLP/Non-GLP', 'Sample type', 'Panel数', '系数', '优先级', 'PM', 'Comment', '待补全', '记录数', 'Workload 合计', '最近记录', '创建人', '创建日期'], rows);
+  status(`已导出 ${rows.length} 个项目${scope ? '（当前筛选）' : ''}。`);
+}
+
+// ---------- events ----------
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-v],[data-edit],[data-project],[data-g],[data-p]'); if (!t) return;
+  if (t.dataset.v) { view = t.dataset.v; render(); }
+  else if (t.dataset.edit) openEntry(D.entries.find(x => x.id === t.dataset.edit));
+  else if (t.dataset.project) openProject(P.get(t.dataset.project));
+  else if (t.dataset.g) { group = t.dataset.g; renderSummary(); }
+  else if (t.dataset.p) { pFilter = t.dataset.p; renderProjects(); }
+});
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+$('#prev').onclick = () => { week = addDays(week, -7); render(); };
+$('#next').onclick = () => { week = addDays(week, 7); render(); };
+$('#thisWeek').onclick = () => { week = monday(D.today); render(); };
+$('#opFilter').onchange = renderRecords; $('#search').oninput = renderRecords; $('#pSearch').oninput = renderProjects;
+$('#range').onchange = renderSummary; $('#measure').onchange = renderSummary;
+
+$('#newEntry').onclick = () => openEntry(null);
+$('#saveEntry').onclick = () => saveEntry(false); $('#saveNext').onclick = () => saveEntry(true);
+$('#entryForm').elements.projectLabel.addEventListener('input', showInfo);
+$('#entryForm').elements.run.addEventListener('blur', e => { const v = e.target.value.trim().replace(/^run\s*/i, ''); e.target.value = v ? 'Run ' + v : ''; });
+$('#quickProject').onclick = () => openProject(null, $('#entryForm').elements.projectLabel.value.trim());
+$('#deleteEntry').onclick = async () => { if (!confirm('删除这条记录？（修改记录中仍可追溯）')) return;
+  try { apply(await api('/api/workload/action', {kind: 'entry_delete', id: editing.id, revision: editing.revision})); $('#entryDlg').close(); status('已删除。'); }
+  catch (err) { $('#entryHint').textContent = err.message; $('#entryHint').classList.add('error'); } };
+$('#entryHistory').onclick = () => history('entry', editing.id, $('#entryHist'));
+$('#newProject').onclick = () => openProject(null);
+$('#saveProject').onclick = saveProject;
+$('#projectHistory').onclick = () => history('project', editingProject.id, $('#projectHist'));
+$('#mergeProject').onclick = () => { $('#mergeText').textContent = `把“${editingProject.code}”合并到：`; $('#mergeInto').value = ''; $('#mergeDlg').showModal(); };
+$('#mergeGo').onclick = async () => { const target = byLabel($('#mergeInto').value);
+  if (!target) return alert('请从下拉中选择目标项目。');
+  if (!confirm(`确认把“${editingProject.code}”的全部记录合并到“${target.code}”？`)) return;
+  try { apply(await api('/api/workload/action', {kind: 'project_merge', id: editingProject.id, revision: editingProject.revision, into: target.id}));
+    $('#mergeDlg').close(); $('#projectDlg').close(); status('已合并。'); } catch (err) { alert(err.message); } };
+$('#my-records').onclick=()=>{
+  if (!D.actor) { status('请先在共享设置中选择人员', true); return; }
+  $('#opFilter').value=D.actor;
+  setRecordLayout(true);
+  render();
+};
+$('#record-layout').onclick=()=>{setRecordLayout(!projectTotals);renderRecords();};
+document.addEventListener('click',event=>{const button=event.target.closest('[data-method]');if(!button)return;const panel='assay';parent.postMessage({type:'workbench-open',panel,context:{query:button.dataset.method}},location.origin);});
+$('#export').onclick = exportCsv;
+$('#exportProjects').onclick = exportProjects;
+window.addEventListener('message', e => { if (e.origin === location.origin && (e.data === 'panel-shown' || e.data === 'inventory-refresh') && idle()) load(); });
+window.addEventListener('focus', () => { if (D && idle()) load(); });
+load();
+setInterval(() => { if (onScreen() && idle()) load(); }, 30000);
+</script></html>

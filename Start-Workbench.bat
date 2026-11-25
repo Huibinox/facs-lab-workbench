@@ -1,9 +1,13 @@
 @echo off
 setlocal
-py -3 -V >nul 2>&1
-if not errorlevel 1 (
-    py -3 -B "%~dp0app\workbench.py"
-) else (
-    python -B "%~dp0app\workbench.py"
+pushd "%~dp0app"
+py -3 -B preview.py
+set "EXITCODE=%ERRORLEVEL%"
+popd
+if not "%EXITCODE%"=="0" (
+  echo.
+  echo FACS Lab Workbench failed to start. Error code: %EXITCODE%
+  echo Run: py -3 --version
+  pause
 )
-if errorlevel 1 pause
+exit /b %EXITCODE%
