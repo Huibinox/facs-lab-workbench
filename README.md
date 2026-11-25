@@ -1,6 +1,6 @@
-# FACS Lab Workbench V5.4.1
+# FACS Lab Workbench V5.4.2
 
-V5.4.1 在首页增加单机流式通道速查与双值 CV。仪器参考配置以 BD 指南为基础，选择通道时请核对本机 FACSDiva 的激光和滤光片。双值 CV 使用样本标准差（n−1）。已有 V5.4 可关闭 Workbench 后使用首页更新包替换 `app/home.html`。
+首页提供单机流式通道速查与双值 CV。V5.4.2 通过搜索框直接查询，通道提示随输入和仪器变化。仪器参考配置以 BD 指南为基础，选择通道时请核对本机 FACSDiva 的激光和滤光片。双值 CV 使用样本标准差（n−1）。已有 V5.4 或 V5.4.1 可关闭 Workbench 后使用首页更新包替换 `app/home.html`。
 
 ## Windows 安装
 

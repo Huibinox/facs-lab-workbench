@@ -91,7 +91,7 @@ body{margin:0}.home{max-width:1360px;margin:auto;padding:28px}header{display:fle
 .flow-controls input,.flow-controls select{font:inherit;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 30%,transparent);border-radius:6px;padding:7px 10px}
 .flow-lookup table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
 .flow-lookup th,.flow-lookup td{text-align:left;padding:5px 8px;border-bottom:1px solid color-mix(in srgb,currentColor 15%,transparent)}
-.flow-table-wrap{overflow-x:auto}.flow-presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}.flow-presets button{font-size:12px;padding:4px 8px;min-height:26px}.flow-lookup td{vertical-align:top}.flow-lookup td div+div{margin-top:4px}
+.flow-table-wrap{overflow-x:auto}.flow-presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}.flow-lookup td{vertical-align:top}.flow-lookup td div+div{margin-top:4px}
 .flow-note,.flow-status{font-size:12px;margin:8px 0 0}
 .flow-note a{color:inherit;text-decoration:underline}
 </style><div class="home"><header><div><h1>首页</h1><p id="date"></p></div></header><p id="feedback" role="alert"></p><div class="cards" id="cards"></div>
@@ -111,9 +111,6 @@ body{margin:0}.home{max-width:1360px;margin:auto;padding:28px}header{display:fle
   </label>
  </div>
  <div class="flow-presets" aria-label="常用查询">
-  <button type="button" data-flow-preset="FITC, PE, APC">FITC / PE / APC</button>
-  <button type="button" data-flow-preset="PE-Cy7, APC-Cy7">PE-Cy7 / APC-Cy7</button>
-  <button type="button" data-flow-preset="BV510">BV510</button>
   <div class="flow-links" title="BD 参考配置，实际通道以本机 FACSDiva 配置为准">
    <a id="flow-source" target="_blank" rel="noopener noreferrer">配置指南 ↗</a>
    <a href="https://www.bdbiosciences.com/en-gb/resources/bd-spectrum-viewer" target="_blank" rel="noopener noreferrer">光谱 ↗</a>
@@ -281,10 +278,18 @@ function updateFlowLookup(){
   canto3: 'BV510 → 核对 405 nm · 510/50。FACSDiva 可能叫 AmCyan-A 或 V500-A，实际以本机参数为准。',
   fortessa: 'BV510 → 核对 405 nm · 525/50。FACSDiva 可能叫 BV510-A、V500-A 或 AmCyan-A，实际以本机参数为准。'
  };
- flowChannelHelp.hidden = !showsBv510;
- flowChannelHelp.textContent = showsBv510 ? bv510Hints[profile] : '';
  const entries = terms.map(([key,term]) => ({term,channels:findFlowChannels(profile,key)}));
  const matches = [...new Set(entries.flatMap(entry => entry.channels))];
+ let help = '';
+ if(showsBv510) help = bv510Hints[profile];
+ else if(matches.length === 1){
+  const [laser,filter] = matches[0];
+  help = 'FACSDiva 中核对 '+laser+' nm · '+filter+'。';
+ }else if(matches.length > 1){
+  help = '找到 '+matches.length+' 个参考通道，按激光和滤光片核对。';
+ }
+ flowChannelHelp.textContent = help;
+ flowChannelHelp.hidden = !help;
  const missing = entries.filter(entry => !entry.channels.length).map(entry => entry.term);
  flowStatus.textContent = missing.length ? '参考配置未收录：'+missing.join('、') : '';
  renderFlowBands(matches);
@@ -299,10 +304,6 @@ function updateFlowLookup(){
  }));
 }
 
-document.querySelectorAll('[data-flow-preset]').forEach(button => button.addEventListener('click', () => {
- flowQuery.value = button.dataset.flowPreset;
- updateFlowLookup();
-}));
 flowProfile.addEventListener('change', updateFlowLookup);
 flowQuery.addEventListener('input', updateFlowLookup);
 updateFlowLookup();
