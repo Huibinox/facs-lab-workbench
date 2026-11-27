@@ -1,4 +1,6 @@
-# FACS Lab Workbench V5.4.2
+# FACS Lab Workbench V5.4.3
+
+V5.4.3 的 Workload「汇总 → 按项目」按周、项目、Run 展开，支持 PI 筛选并同时显示样本数和 Workload。流式速查的仪器列表只显示一个 BD FACSCanto II，使用 4-2-2 参考配置。已有 V5.4 系列可用升级包覆盖对应的 `app` 文件。
 
 首页提供单机流式通道速查与双值 CV。V5.4.2 通过搜索框直接查询，通道提示随输入和仪器变化。仪器参考配置以 BD 指南为基础，选择通道时请核对本机 FACSDiva 的激光和滤光片。双值 CV 使用样本标准差（n−1）。已有 V5.4 或 V5.4.1 可关闭 Workbench 后使用首页更新包替换 `app/home.html`。
 

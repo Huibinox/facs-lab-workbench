@@ -101,9 +101,8 @@ body{margin:0}.home{max-width:1360px;margin:auto;padding:28px}header{display:fle
   <h2 id="flow-title">流式通道速查</h2>
   <label>仪器参考配置
    <select id="flow-profile">
-    <option value="canto2">BD FACSCanto II · 4-2</option>
-    <option value="canto3" selected>BD FACSCanto II · 4-2-2</option>
-    <option value="fortessa">BD LSRFortessa · BD 参考</option>
+    <option value="canto3" selected>BD FACSCanto II</option>
+    <option value="fortessa">BD LSRFortessa · 参考配置</option>
    </select>
   </label>
   <label>荧光素、激光或滤光片（逗号分隔）
@@ -204,7 +203,6 @@ const cantoChannels = [
  [633,'780/60',['APC-Cy7','APC-H7']]
 ];
 const flowProfiles = {
- canto2: cantoChannels,
  canto3: [[405,'450/50',['V450','Pacific Blue','DAPI']],
           [405,'510/50',['V500','AmCyan']], ...cantoChannels],
  fortessa: [
@@ -274,7 +272,6 @@ function updateFlowLookup(){
   .filter(([key]) => key);
  const showsBv510 = terms.some(([key]) => key === 'bv510');
  const bv510Hints = {
-  canto2: 'BV510 需要 405 nm 激光；Canto II 4-2 参考配置没有这条激光。',
   canto3: 'BV510 → 核对 405 nm · 510/50。FACSDiva 可能叫 AmCyan-A 或 V500-A，实际以本机参数为准。',
   fortessa: 'BV510 → 核对 405 nm · 525/50。FACSDiva 可能叫 BV510-A、V500-A 或 AmCyan-A，实际以本机参数为准。'
  };

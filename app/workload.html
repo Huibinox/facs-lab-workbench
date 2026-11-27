@@ -49,6 +49,17 @@ dialog .actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;mar
 @media(max-width:900px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.form{grid-template-columns:1fr 1fr}}
 
 .metrics{border-radius:12px}.metric{padding:14px 18px}.metric strong{font-size:25px;font-weight:600}.week strong{font-size:14px;font-weight:600}.toolbar.sub{gap:14px}.table{max-height:59vh}#records table{min-width:1120px}#projects table{min-width:1000px}
+#summary .weekly-projects{min-width:440px}
+#summary .weekly-projects :is(th,td){padding-block:7px}
+#summary .weekly-projects thead th{background:#30465e;color:#fff}
+html[data-theme="black-gold"] #summary .weekly-projects thead th{background:#41372b;color:#f4e6cc}
+#summary .weekly-projects .level-week td{background:color-mix(in srgb,currentColor 9%,transparent);font-weight:650}
+#summary .weekly-projects .num{width:20%}
+.weekly-projects .level-project td{font-weight:600}
+.weekly-projects .level-project td:first-child{padding-left:30px}
+.weekly-projects .level-run td:first-child{padding-left:56px}
+.weekly-projects button.tree-toggle{background:transparent;border:0;color:inherit;font:inherit;padding:3px 0;min-height:0;text-align:left}
+.weekly-projects .tree-marker{display:inline-block;width:1.1rem}
 </style>
 <header><div class="page-heading"><h1>工作量</h1></div></header>
 <main class="wrap"><div class="stack">
@@ -75,6 +86,7 @@ dialog .actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;mar
         <div class="tabs" id="groupBy"><button data-g="operator" aria-pressed="true">按实验员</button><button data-g="pi" aria-pressed="false">按 PI</button><button data-g="project" aria-pressed="false">按项目</button></div>
         <div class="filters">
           <select id="range"><option value="4">最近 4 周</option><option value="8" selected>最近 8 周</option><option value="13">最近 13 周</option><option value="0">全部</option></select>
+          <select id="summaryPi" aria-label="筛选 PI" hidden></select>
           <select id="measure"><option value="workload">Workload</option><option value="weighted">Workload × 系数</option><option value="samples">样本数</option><option value="count">记录数</option></select>
         </div>
       </div>
@@ -269,6 +281,74 @@ function setRecordLayout(grouped) {
   $('#record-layout').textContent = grouped ? '逐条记录' : '按项目汇总';
   $('#record-layout').setAttribute('aria-pressed', String(grouped));
 }
+const collapsedSummary = new Set();
+const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const summaryNumber = n => n.toFixed(2);
+const missingPi = '（未填 PI）';
+
+function addSummaryTotals(target, entry){
+  target.samples += Number(entry.samples) || 0;
+  target.workload += Number(entry.workload) || 0;
+}
+
+function renderWeeklyProjects(entries){
+  const piFilter = $('#summaryPi');
+  const selectedPi = piFilter.value;
+  const piNames = entry => (P.get(entry.project)?.pi || missingPi).split(/\s*\/\s*/);
+  const names = [...new Set(D.entries.flatMap(entry => {
+    const names = piNames(entry);
+    return [...names,names.join(' / ')];
+  }))].sort((a,b) => a.localeCompare(b));
+  piFilter.replaceChildren(new Option('全部 PI',''),...names.map(name => new Option(name,name)));
+  piFilter.value = names.includes(selectedPi) ? selectedPi : '';
+  const buckets = new Map();
+  const total = {samples:0,workload:0};
+  for(const entry of entries){
+    const names = piNames(entry);
+    if(piFilter.value && !names.includes(piFilter.value) && names.join(' / ') !== piFilter.value) continue;
+    const weekStart = monday(entry.date);
+    const month = entry.date.slice(0,7);
+    const key = month+'|'+weekStart;
+    if(!buckets.has(key)) buckets.set(key,{weekStart,month,samples:0,workload:0,projects:new Map()});
+    const bucket = buckets.get(key);
+    if(!bucket.projects.has(entry.project)){
+      bucket.projects.set(entry.project,{code:P.get(entry.project)?.code || '（已停用项目）',samples:0,workload:0,runs:new Map()});
+    }
+    const project = bucket.projects.get(entry.project);
+    const runLabel = String(entry.run || '').trim().replace(/^run\s*/i,'');
+    const runKey = runLabel.toLowerCase();
+    if(!project.runs.has(runKey)) project.runs.set(runKey,{name:runLabel ? 'Run '+runLabel : '（未填 Run）',samples:0,workload:0});
+    for(const item of [total,bucket,project,project.runs.get(runKey)]) addSummaryTotals(item,entry);
+  }
+  if(!buckets.size){
+    $('#summary').innerHTML = '<p class="empty">所选范围内没有记录。</p>';
+    return;
+  }
+  const rows = [];
+  const numbers = item => `<td class="num">${summaryNumber(item.samples)}</td><td class="num">${summaryNumber(item.workload)}</td>`;
+  const toggle = (key,name) => {
+    const expanded = !collapsedSummary.has(key);
+    return `<button type="button" class="tree-toggle" data-summary-node="${esc(key)}" aria-expanded="${expanded}"><span class="tree-marker" aria-hidden="true">${expanded ? '▾' : '▸'}</span>${esc(name)}</button>`;
+  };
+  for(const [key,bucket] of [...buckets].sort(([a],[b]) => b.localeCompare(a))){
+    const [,weekNumber] = weekNo(bucket.weekStart);
+    const monthName = monthNames[Number(bucket.month.slice(5))-1];
+    const title = `${bucket.month.slice(0,4)}-${monthName}-${String(weekNumber).padStart(2,'0')}W`;
+    rows.push(`<tr class="level-week"><td>${toggle(key,title)}</td>${numbers(bucket)}</tr>`);
+    if(collapsedSummary.has(key)) continue;
+    for(const [id,project] of [...bucket.projects].sort(([,a],[,b]) => a.code.localeCompare(b.code))){
+      const projectKey = JSON.stringify([key,id]);
+      rows.push(`<tr class="level-project"><td>${toggle(projectKey,project.code)}</td>${numbers(project)}</tr>`);
+      if(collapsedSummary.has(projectKey)) continue;
+      for(const run of [...project.runs.values()].sort((a,b) => a.name.localeCompare(b.name,undefined,{numeric:true}))){
+        rows.push(`<tr class="level-run"><td>${esc(run.name)}</td>${numbers(run)}</tr>`);
+      }
+    }
+  }
+  $('#summary').innerHTML = `<table class="weekly-projects"><thead><tr><th scope="col">周 / 项目 / Run</th><th scope="col" class="num">样本数</th><th scope="col" class="num">Workload</th></tr></thead>
+    <tbody>${rows.join('')}</tbody><tfoot><tr><td>总计</td>${numbers(total)}</tr></tfoot></table>`;
+}
+
 function renderSummary() {
   document.querySelectorAll('#groupBy button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.g === group)));
   const n = Number($('#range').value), measure = $('#measure').value;
@@ -277,8 +357,14 @@ function renderSummary() {
   if (n) for (let i = n - 1; i >= 0; i--) weeks.push(addDays(last, -7 * i));
   else weeks = [...new Set(D.entries.map(e => monday(e.date)))].sort();
   const set = new Set(weeks);
+  $('#summaryPi').hidden = group !== 'project';
+  $('#measure').hidden = group === 'project';
+  if(group === 'project'){
+    renderWeeklyProjects(D.entries.filter(e => set.has(monday(e.date))));
+    return;
+  }
   const val = e => measure === 'workload' ? Number(e.workload) || 0 : measure === 'samples' ? Number(e.samples) || 0 : measure === 'weighted' ? weighted(e) : 1;
-  const keysFor = e => group === 'operator' ? [e.operator] : group === 'pi' ? ((P.get(e.project)?.pi || '（未填 PI）').split(/\s*\/\s*/)) : [P.get(e.project)?.code || '（已停用项目）'];
+  const keysFor = e => group === 'operator' ? [e.operator] : (P.get(e.project)?.pi || missingPi).split(/\s*\/\s*/);
   const table = new Map();
   for (const e of D.entries) { const w = monday(e.date); if (!set.has(w)) continue;
     for(const k of keysFor(e)){if (!table.has(k)) table.set(k, new Map()); const r = table.get(k); r.set(w, (r.get(w) || 0) + val(e));} }
@@ -287,10 +373,10 @@ function renderSummary() {
   const keys = [...table.keys()].sort((a, b) => total(table.get(b)) - total(table.get(a)));
   const cell = v => v ? fmt(v) : '<span class="zero">–</span>';
   const head = weeks.map(w => `<th class="num" title="${w} 起">${weekName(w).slice(5)}<small>${md(w)}</small></th>`).join('');
-  const body = keys.map(k => { const r = table.get(k); const p = group === 'project' ? D.projects.find(x => x.code === k) : null;
-    return `<tr><td class="nw"><span class="name">${esc(k)}</span>${p ? badge(p) : ''}</td>${weeks.map(w => `<td class="num">${cell(r.get(w))}</td>`).join('')}<td class="num"><b>${fmt(total(r))}</b></td></tr>`; }).join('');
+  const body = keys.map(k => { const r = table.get(k);
+    return `<tr><td class="nw"><span class="name">${esc(k)}</span></td>${weeks.map(w => `<td class="num">${cell(r.get(w))}</td>`).join('')}<td class="num"><b>${fmt(total(r))}</b></td></tr>`; }).join('');
   const foot = weeks.map(w => `<td class="num">${cell(keys.reduce((a, k) => a + (table.get(k).get(w) || 0), 0))}</td>`).join('');
-  $('#summary').innerHTML = `<table><thead><tr><th>${{operator: '实验员', pi: 'PI', project: '项目'}[group]}</th>${head}<th class="num">合计</th></tr></thead><tbody>${body}</tbody>
+  $('#summary').innerHTML = `<table><thead><tr><th>${{operator: '实验员', pi: 'PI'}[group]}</th>${head}<th class="num">合计</th></tr></thead><tbody>${body}</tbody>
     <tfoot><tr><td>合计</td>${foot}<td class="num">${fmt(keys.reduce((a, k) => a + total(table.get(k)), 0))}</td></tr></tfoot></table>`;
 }
 function projectStats() {
@@ -435,6 +521,16 @@ $('#prev').onclick = () => { week = addDays(week, -7); render(); };
 $('#next').onclick = () => { week = addDays(week, 7); render(); };
 $('#thisWeek').onclick = () => { week = monday(D.today); render(); };
 $('#opFilter').onchange = renderRecords; $('#search').oninput = renderRecords; $('#pSearch').oninput = renderProjects;
+$('#summaryPi').onchange = renderSummary;
+$('#summary').addEventListener('click', event => {
+  const button = event.target.closest('[data-summary-node]');
+  if(!button) return;
+  const key = button.dataset.summaryNode;
+  if(collapsedSummary.has(key)) collapsedSummary.delete(key);
+  else collapsedSummary.add(key);
+  renderSummary();
+  [...$('#summary').querySelectorAll('[data-summary-node]')].find(node => node.dataset.summaryNode === key)?.focus({preventScroll:true});
+});
 $('#range').onchange = renderSummary; $('#measure').onchange = renderSummary;
 
 $('#newEntry').onclick = () => openEntry(null);
