@@ -62,15 +62,30 @@ dialog input{min-width:0;width:100%}.actions{justify-content:flex-end}.empty{tex
 .project li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0}
 .project li span{overflow-wrap:anywhere}
 #status{margin:12px 2px;color:#54516a;overflow-wrap:anywhere}
-td{overflow-wrap:anywhere}</style><header><div class="page-heading"><h1>文件档案</h1></div></header>
+td{overflow-wrap:anywhere}.method-actions{white-space:nowrap}.method-actions button+button{margin-inline-start:6px}</style><header><div class="page-heading"><h1>文件档案</h1></div></header>
 <main class="wrap">
   <section class="panel">
 
-    <div class="toolbar"><div class="toolbar-heading"><h2 class="section-title">项目与 Word 记录</h2><p id="location" class="connection-badge" role="status">共享盘未连接</p></div><div class="actions"><input id="search" type="search" aria-label="搜索项目或记录" placeholder="搜索项目号或记录…"><button id="add" class="primary">新增项目</button></div></div>
+    <div class="toolbar"><div class="toolbar-heading"><h2 class="section-title">项目与 Word 记录</h2><p id="location" class="connection-badge" role="status">共享盘未连接</p></div><div class="actions"><input id="search" type="search" aria-label="搜索项目或记录" placeholder="搜索项目号或记录…"><button id="recycle" type="button">回收站</button><button id="add" class="primary">新增项目</button><button id="edit-project" type="button">编辑项目</button></div></div>
     <div id="projects"></div>
   </section><p id="status" role="status"></p>
 </main>
-<dialog id="editor"><form id="edit-form"><h2 id="editor-title"></h2><label id="edit-label"><span id="edit-caption"></span><input id="edit-value" required></label><p id="edit-error" role="alert"></p><div class="actions"><button id="cancel" type="button">取消</button><button id="submit" class="primary">确认</button></div></form></dialog><script>
+<dialog id="editor"><form id="edit-form"><h2 id="editor-title"></h2><label id="edit-label"><span id="edit-caption"></span><input id="edit-value" required></label><p id="edit-error" role="alert"></p><div class="actions"><button id="cancel" type="button">取消</button><button id="submit" class="primary">确认</button></div></form></dialog>
+<dialog id="record-editor"><form id="record-form">
+ <h2>编辑 Assay 文件</h2>
+ <label>标题<input id="record-title" required maxlength="150"></label>
+ <label>项目号<input id="record-project" required></label>
+ <p id="record-error" role="alert"></p>
+ <div class="actions"><button type="button" id="record-delete">移入回收站</button><button type="button" id="record-cancel">取消</button><button class="primary" id="record-save">保存</button></div>
+</form></dialog>
+<dialog id="project-editor"><form id="project-form">
+ <h2>编辑项目</h2>
+ <label>现有项目<select id="project-source" required></select></label>
+ <label>新项目号<input id="project-target" required></label>
+ <p id="project-error" role="alert"></p>
+ <div class="actions"><button id="project-cancel" type="button">取消</button><button id="project-save" class="primary">保存</button></div>
+</form></dialog>
+<dialog id="recycle-dialog"><h2>Assay 回收站</h2><div id="recycle-items"></div><p id="recycle-error" role="alert"></p><div class="actions"><button type="button" id="recycle-close">关闭</button></div></dialog><script>
 const byId = id => document.getElementById(id);
 function el(tag,text=''){const node=document.createElement(tag);node.textContent=text;return node;}
 function status(text,error=false){const node=byId('status');node.textContent=text;node.classList.toggle('error',error);}
@@ -88,7 +103,55 @@ async function action(event,fn,label='正在处理…'){
   try{await fn();}catch(error){status(error.message,true);}
   finally{if(target)target.disabled=false;}
 }
-let projects=[], library='', command;
+let projects=[], library='', command, recordCommand;
+function manageRecord(project,row){
+  recordCommand={project:project.id,id:row.id,version:row.version};
+  byId('record-title').value=row.name;
+  byId('record-project').value=project.id;
+  byId('record-error').textContent='';
+  byId('record-editor').showModal();
+}
+async function saveRecord(kind){
+  const save=byId('record-save'), remove=byId('record-delete');
+  if(save.disabled)return;
+  save.disabled=remove.disabled=true;
+  byId('record-error').textContent='';
+  const target_project=byId('record-project').value.trim().toUpperCase();
+  try{
+    await api('/api/assay/action',{...recordCommand,kind,target_project,name:byId('record-title').value});
+    byId('record-editor').close();
+    await refresh();
+    if(kind==='edit'){
+      const target=[...byId('projects').querySelectorAll('details')].find(node=>node.dataset.project===target_project);
+      if(target)target.open=true;
+    }
+    status(kind==='delete'?'已移入 Assay 回收站。':'已保存 Assay 文件信息。');
+  }catch(error){
+    if(byId('record-editor').open)byId('record-error').textContent=error.message;
+    else status(error.message,true);
+  }finally{save.disabled=remove.disabled=false;}
+}
+async function loadRecycle(){
+  const {items}=await api('/api/assay/action',{kind:'recycle'});
+  const list=byId('recycle-items');
+  list.replaceChildren();
+  if(!items.length)list.append(el('p','回收站为空。'));
+  for(const item of items){
+    const row=el('p',item.pid+' · '+item.name+' ');
+    row.append(button('恢复',async event=>{
+      const control=event.currentTarget;
+      control.disabled=true;
+      byId('recycle-error').textContent='';
+      try{
+        await api('/api/assay/action',{kind:'restore',project:item.pid,token:item.token,revision:item.revision});
+        await loadRecycle();
+        await refresh();
+      }catch(error){byId('recycle-error').textContent=error.message;}
+      finally{control.disabled=false;}
+    }));
+    list.append(row);
+  }
+}
 function dialog(kind, project){
   command={kind,project:project?.id,revision:project?.revision};
   const labels={create:['新增项目','项目号','text'],expiry:['填写最近有效期','有效期','date'],import:['导入 Word','记录名称（SA 或 Qualification）','text']};
@@ -142,7 +205,7 @@ function render(){
       const actions=el('td'),print=button('打印',event=>action(event,async()=>{
         if(!confirm('打印 '+project.id+' / '+row.name+'？\n将通过 Word 的系统打印功能提交到默认打印机。')){status('已取消打印。');return;}
         await api('/api/assay/action',{kind:'print',project:project.id,id:row.id,version:row.version,file_signature:row.file_signature});status('已请求打印，请在 Word 或系统打印队列确认。');
-      }));print.disabled=!!row.missing;actions.append(print);item.append(name,pages,updated,expiry,state,actions);body.append(item);
+      }));print.disabled=!!row.missing;actions.className='method-actions';actions.append(print,button('编辑',()=>manageRecord(project,row)));item.append(name,pages,updated,expiry,state,actions);body.append(item);
     }
     if(!records.length){const tr=el('tr'),cell=el('td','暂无方法，点击“导入 Word”添加。');cell.colSpan=6;cell.className='empty';tr.append(cell);body.append(tr);}
     }
@@ -153,7 +216,8 @@ function render(){
     group.append(summary,entries);list.append(group);
   }
   if(!list.children.length){const empty=el('p',library?'没有符合条件的项目。':'先连接 Assay 共享库。');empty.className='empty';list.append(empty);}
-  byId('add').disabled=!library;
+  byId('add').disabled=byId('recycle').disabled=!library;
+  byId('edit-project').disabled=!library||!projects.length;
 }
 let refreshing=false;
 async function refresh(){
@@ -192,6 +256,50 @@ byId('edit-form').onsubmit=async event=>{
   finally{submit.disabled=false;}
 };
 byId('add').onclick=()=>dialog('create');
+byId('edit-project').onclick=()=>{
+  const source=byId('project-source');
+  source.replaceChildren(...projects.map(project=>new Option(project.id,project.id)));
+  byId('project-target').value=source.value;
+  byId('project-error').textContent='';
+  byId('project-editor').showModal();
+};
+byId('project-source').onchange=event=>{byId('project-target').value=event.target.value;};
+byId('project-cancel').onclick=()=>byId('project-editor').close();
+byId('project-form').onsubmit=async event=>{
+  event.preventDefault();
+  const save=byId('project-save');
+  if(save.disabled)return;
+  const project=projects.find(row=>row.id===byId('project-source').value);
+  if(!project)return;
+  const target_project=byId('project-target').value.trim().toUpperCase();
+  save.disabled=true;
+  byId('project-error').textContent='';
+  try{
+    await api('/api/assay/action',{kind:'rename_project',project:project.id,revision:project.revision,target_project});
+    byId('project-editor').close();
+    if(byId('search').value.trim())byId('search').value=target_project;
+    await refresh();
+    const target=[...byId('projects').querySelectorAll('details')].find(node=>node.dataset.project===target_project);
+    if(target)target.open=true;
+    status('已保存项目号。');
+  }catch(error){
+    if(byId('project-editor').open)byId('project-error').textContent=error.message;
+    else status(error.message,true);
+  }finally{save.disabled=false;}
+};
+
+byId('record-cancel').onclick=()=>byId('record-editor').close();
+byId('record-form').onsubmit=event=>{event.preventDefault();saveRecord('edit');};
+byId('record-delete').onclick=()=>{
+  if(confirm('把这条 Assay 文件记录移入回收站？'))saveRecord('delete');
+};
+byId('recycle-close').onclick=()=>byId('recycle-dialog').close();
+byId('recycle').onclick=async()=>{
+  byId('recycle-items').replaceChildren();
+  byId('recycle-error').textContent='';
+  byId('recycle-dialog').showModal();
+  try{await loadRecycle();}catch(error){byId('recycle-error').textContent=error.message;}
+};
 
 byId('search').oninput=render;
 let lastDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date());

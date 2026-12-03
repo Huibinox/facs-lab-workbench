@@ -140,6 +140,8 @@ class Assay:
             subprocess.Popen([sys.executable,str(ROOT / "Assay" / "app.py")],
                              creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
             return {"ok":True}
+        if kind == "recycle":
+            return {"items": library.recycle_items()}
         project = data["project"].strip().upper()
         if not re.fullmatch(PATTERN, project):
             raise ValueError("项目号格式不正确。")
@@ -149,6 +151,17 @@ class Assay:
             value = data["expiry"]
             library.set_expiry(project, date.fromisoformat(value).isoformat() if value else None,
                                data["revision"])
+        elif kind == "delete":
+            library.delete_record(project, data["id"], data["version"])
+        elif kind == "rename_project":
+            library.rename_project(project, data["target_project"].strip().upper(), data["revision"])
+        elif kind == "edit":
+            target = data["target_project"].strip().upper()
+            if not re.fullmatch(PATTERN, target):
+                raise ValueError("目标项目号格式不正确。")
+            library.edit_record(project, data["id"], data["version"], target, data["name"].strip())
+        elif kind == "restore":
+            library.restore(project, data.get("token"), data.get("revision"))
         elif kind in ("open", "print"):
             record = next((r for r in library.load(project)["records"] if r["id"] == data["id"]), None)
             if record is None:

@@ -84,7 +84,8 @@ class Library:
 
         projects = executor.map(read_project, names) if executor else map(read_project, names)
         # Propagate any read error instead of presenting a partial library.
-        return [p for p in projects if p is not None and (include_deleted or not p.get('deleted'))]
+        return [p for p in projects if p is not None and not p.get('moved_to')
+                and (include_deleted or not p.get('deleted'))]
 
     @contextlib.contextmanager
     def lock(self, pid):
@@ -244,6 +245,8 @@ class Library:
 
     @staticmethod
     def require_active(data):
+        if data.get('moved_to'):
+            raise ConflictError(f"项目号已改为 {data['moved_to']}，请刷新。")
         if data.get('deleted'):
             raise ConflictError('项目已在回收站中，请先恢复项目。')
 
@@ -300,6 +303,90 @@ class Library:
             data.setdefault('trash', []).append({'token': uuid.uuid4().hex, 'record': record,
                 'deleted': datetime.now().strftime('%Y-%m-%d %H:%M:%S')})
             self.move_live_files(data, [record])
+
+    def rename_project(self, pid, target_pid, expected_revision):
+        with contextlib.ExitStack() as locks:
+            for project in sorted({pid, target_pid}):
+                locks.enter_context(self.lock(project))
+            source = self.load(pid)
+            self.require_active(source)
+            if source['revision'] != expected_revision:
+                raise ConflictError('项目已更新，请刷新后再修改项目号。')
+            if pid == target_pid:
+                return
+            index = self.folder(target_pid) / 'project.json'
+            target_folder = self.root / target_pid
+            if index.exists() or (target_folder.exists() and any(target_folder.iterdir())):
+                raise ConflictError('目标项目号已存在。可在文件行使用「编辑」移动单条记录。')
+            target = dict(source, id=target_pid, records=[], trash=[])
+            with contextlib.ExitStack() as rollback:
+                def relocate(record, recycled=False):
+                    result = dict(record, version=uuid.uuid4().hex)
+                    if not record.get('snapshot'):
+                        return result
+                    origin = self.resolve(record['source'])
+                    destination = self.resolve(f"{target_pid}/{target_pid}_{record['name']}{origin.suffix}")
+                    if not recycled:
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        if destination.exists():
+                            raise ConflictError('目标项目中存在重名文件。')
+                        os.rename(origin, destination)
+                        rollback.callback(os.rename, destination, origin)
+                    result['source'] = destination.relative_to(self.root).as_posix()
+                    return result
+
+                target['records'] = [relocate(record) for record in source['records']]
+                target['trash'] = [dict(item, record=relocate(item['record'], recycled=True))
+                                   for item in source.get('trash', [])]
+                self.write(target)
+                rollback.callback(index.unlink, missing_ok=True)
+                self.write(dict(source, moved_to=target_pid, records=[], trash=[]))
+                rollback.pop_all()
+
+    def edit_record(self, pid, rid, expected_version, target_pid, name):
+        with contextlib.ExitStack() as locks:
+            for project in sorted({pid, target_pid}):
+                locks.enter_context(self.lock(project))
+            source = self.load(pid)
+            target = source if pid == target_pid else self.load(target_pid)
+            self.require_active(source)
+            self.require_active(target)
+            record = next((row for row in source['records'] if row['id'] == rid), None)
+            if not record or record['version'] != expected_version:
+                raise ConflictError('记录已更新或删除，请刷新后再操作。')
+            if name != record['name']:
+                from naming import validate_name
+                name = validate_name(name)
+            self.check_name(target, name, rid if target is source else None)
+            if target is not source and any(row['id'] == rid for row in target['records']):
+                raise ConflictError('目标项目已包含该记录，请刷新后核对。')
+            if target is source and name == record['name']:
+                return
+            updated = dict(record, name=name, version=uuid.uuid4().hex)
+            updated['history'] = record.get('history', []) + [
+                {key: value for key, value in record.items() if key != 'history'}]
+            with contextlib.ExitStack() as rollback:
+                if record.get('snapshot'):
+                    origin = self.resolve(record['source'])
+                    destination = self.root / target_pid / (target_pid + '_' + name + origin.suffix)
+                    if origin != destination:
+                        if destination.exists():
+                            raise DuplicateNameError(f'目标文件已存在：{destination.name}')
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        os.rename(origin, destination)
+                        rollback.callback(os.rename, destination, origin)
+                    updated['source'] = destination.relative_to(self.root).as_posix()
+                if target is source:
+                    source['records'][source['records'].index(record)] = updated
+                    self.write(source)
+                else:
+                    before = dict(target, records=list(target['records']))
+                    target['records'].append(updated)
+                    self.write(target)
+                    rollback.callback(self.write, before)
+                    source['records'].remove(record)
+                    self.write(source)
+                rollback.pop_all()
 
     def recycle_items(self):
         items = []

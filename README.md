@@ -1,4 +1,6 @@
-# FACS Lab Workbench V5.4.3
+# FACS Lab Workbench V5.4.5
+
+V5.4.5 支持从 Assay 文件行的「编辑」修改标题、移动单份文件或移入回收站，也支持通过「编辑项目」修改整个项目号。已有 V5.4.4 可使用对应升级包。
 
 V5.4.3 的 Workload「汇总 → 按项目」按周、项目、Run 展开，支持 PI 筛选并同时显示样本数和 Workload。流式速查的仪器列表只显示一个 BD FACSCanto II，使用 4-2-2 参考配置。已有 V5.4 系列可用升级包覆盖对应的 `app` 文件。
 
