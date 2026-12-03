@@ -60,6 +60,7 @@ dialog .actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}dia
       </div>
       <div class="actions">
         <div class="quick-actions"><button id="attention">需要处理</button><button id="all-items">全部试剂</button><button id="box-view">按盒子查看</button></div><input id="search" type="search" placeholder="搜索靶标、货号、Lot、项目号…" aria-label="搜索试剂">
+        <button id="exportBox" hidden>导出盒子</button>
         <button id="editBox" hidden>编辑盒子信息</button>
         <button id="addItem" class="primary" hidden>添加试剂</button>
         <button id="newBox">新建盒子</button>
@@ -165,6 +166,7 @@ function header(mode) {
   const inBox = mode === 'box';
   $('#back').hidden = !(inBox || mode === 'search');
   $('#addItem').hidden = !inBox;
+  $('#exportBox').hidden = !inBox;
   $('#editBox').hidden = !inBox || current === GENERAL;
 }
 
@@ -281,6 +283,23 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.cl
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 $('#back').onclick = () => { listMode=false;current = null; $('#search').value = ''; render(); };
 $('#addItem').onclick = () => openItem(null, current);
+$('#exportBox').onclick = async event => {
+  if(current===null)return;
+  const button = event.currentTarget;
+  const box = current;
+  const columns = ['盒子','类型','靶标 / 试剂','荧光素','Panel','货号','Lot','剩余量','单位','状态','到期日','项目号','公司','储存条件','冰箱','架位','盘点日期','盘点人','备注'];
+  const rows = order(itemsOf(box)).map(i => ({values:[
+    box,i.stock_type,i.target,i.fluor,i.panel,i.catalog,i.lot,i.remaining,i.unit,i.status,
+    i.expiry,i.project,i.company,i.storage,i.fridge,i.shelf,i.audit_date,i.auditor,i.notes
+  ].map(value => value ?? '')}));
+  button.disabled=true;
+  try{
+    const name = box.replace(/[<>:"/\\|?*]/g,'_');
+    await WorkbenchUI.downloadWorkbook('试剂盒_'+name+'.xlsx',{columns,rows});
+    status('已导出 '+rows.length+' 条试剂。');
+  }catch(error){status(error.message,true);}
+  finally{button.disabled=false;}
+};
 $('#editBox').onclick = () => openBox(data.boxes.find(b => b.id === current) || {id: current, type: 'In-use', revision: 0});
 $('#search').addEventListener('input', render);
 

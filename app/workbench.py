@@ -56,9 +56,19 @@ class Hub(BaseHTTPRequestHandler):
             return self.send_json(403, {"error": "请求来源无效。"})
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= 16384:
+            limit = 4 * 1024 * 1024 if self.path == "/api/table-export" else 16384
+            if not 0 < length <= limit:
                 raise ValueError("请求大小无效。")
             data = json.loads(self.rfile.read(length))
+            if self.path == "/api/table-export":
+                from table_export import workbook_bytes
+                body = workbook_bytes(data)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                return self.wfile.write(body)
             actions = {
                 "/api/workbench/settings":self.server.settings.save,
                 "/api/theme":self.server.settings.save_theme,

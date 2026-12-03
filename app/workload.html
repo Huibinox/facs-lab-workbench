@@ -50,15 +50,14 @@ dialog .actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;mar
 
 .metrics{border-radius:12px}.metric{padding:14px 18px}.metric strong{font-size:25px;font-weight:600}.week strong{font-size:14px;font-weight:600}.toolbar.sub{gap:14px}.table{max-height:59vh}#records table{min-width:1120px}#projects table{min-width:1000px}
 #summary .weekly-projects{min-width:440px}
-#summary .weekly-projects :is(th,td){padding-block:7px}
-#summary .weekly-projects thead th{background:#30465e;color:#fff}
-html[data-theme="black-gold"] #summary .weekly-projects thead th{background:#41372b;color:#f4e6cc}
-#summary .weekly-projects .level-week td{background:color-mix(in srgb,currentColor 9%,transparent);font-weight:650}
+:is(#records,#summary,#projects) :is(thead,tbody,tfoot) :is(th,td){padding-block:9px}
+#summary .weekly-projects .level-week td{background:var(--workbench-tint);color:var(--ink);font-weight:650}
 #summary .weekly-projects .num{width:20%}
 .weekly-projects .level-project td{font-weight:600}
-.weekly-projects .level-project td:first-child{padding-left:30px}
-.weekly-projects .level-run td:first-child{padding-left:56px}
-.weekly-projects button.tree-toggle{background:transparent;border:0;color:inherit;font:inherit;padding:3px 0;min-height:0;text-align:left}
+#summary .level-project td:first-child{padding-inline-start:30px}
+#summary .level-run td:first-child{padding-inline-start:56px}
+#summary button.tree-toggle{background:transparent;border:0;color:inherit;font:inherit;padding:3px 0;min-height:0;text-align:left}
+#summary button.tree-toggle:hover{text-decoration:underline}
 .weekly-projects .tree-marker{display:inline-block;width:1.1rem}
 </style>
 <header><div class="page-heading"><h1>工作量</h1></div></header>
@@ -86,6 +85,7 @@ html[data-theme="black-gold"] #summary .weekly-projects thead th{background:#413
         <div class="tabs" id="groupBy"><button data-g="operator" aria-pressed="true">按实验员</button><button data-g="pi" aria-pressed="false">按 PI</button><button data-g="project" aria-pressed="false">按项目</button></div>
         <div class="filters">
           <select id="range"><option value="4">最近 4 周</option><option value="8" selected>最近 8 周</option><option value="13">最近 13 周</option><option value="0">全部</option></select>
+          <button id="exportSummary">导出汇总</button>
           <select id="summaryPi" aria-label="筛选 PI" hidden></select>
           <select id="measure"><option value="workload">Workload</option><option value="weighted">Workload × 系数</option><option value="samples">样本数</option><option value="count">记录数</option></select>
         </div>
@@ -282,6 +282,7 @@ function setRecordLayout(grouped) {
   $('#record-layout').setAttribute('aria-pressed', String(grouped));
 }
 const collapsedSummary = new Set();
+let summaryExport;
 const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const summaryNumber = n => n.toFixed(2);
 const missingPi = '（未填 PI）';
@@ -325,6 +326,8 @@ function renderWeeklyProjects(entries){
     return;
   }
   const rows = [];
+  const exported = [];
+  const output = (style,name,item) => exported.push({style,values:[name,item.samples,item.workload]});
   const numbers = item => `<td class="num">${summaryNumber(item.samples)}</td><td class="num">${summaryNumber(item.workload)}</td>`;
   const toggle = (key,name) => {
     const expanded = !collapsedSummary.has(key);
@@ -335,21 +338,28 @@ function renderWeeklyProjects(entries){
     const monthName = monthNames[Number(bucket.month.slice(5))-1];
     const title = `${bucket.month.slice(0,4)}-${monthName}-${String(weekNumber).padStart(2,'0')}W`;
     rows.push(`<tr class="level-week"><td>${toggle(key,title)}</td>${numbers(bucket)}</tr>`);
-    if(collapsedSummary.has(key)) continue;
+    output('week',title,bucket);
+    const weekOpen = !collapsedSummary.has(key);
     for(const [id,project] of [...bucket.projects].sort(([,a],[,b]) => a.code.localeCompare(b.code))){
       const projectKey = JSON.stringify([key,id]);
-      rows.push(`<tr class="level-project"><td>${toggle(projectKey,project.code)}</td>${numbers(project)}</tr>`);
-      if(collapsedSummary.has(projectKey)) continue;
+      output('project',project.code,project);
+      if(weekOpen) rows.push(`<tr class="level-project"><td>${toggle(projectKey,project.code)}</td>${numbers(project)}</tr>`);
+      const projectOpen = weekOpen && !collapsedSummary.has(projectKey);
       for(const run of [...project.runs.values()].sort((a,b) => a.name.localeCompare(b.name,undefined,{numeric:true}))){
-        rows.push(`<tr class="level-run"><td>${esc(run.name)}</td>${numbers(run)}</tr>`);
+        output('run',run.name,run);
+        if(projectOpen) rows.push(`<tr class="level-run"><td>${esc(run.name)}</td>${numbers(run)}</tr>`);
       }
     }
   }
+  output('total','总计',total);
+  summaryExport={summary:true,columns:['周 / 项目 / Run','样本数','Workload'],rows:exported};
   $('#summary').innerHTML = `<table class="weekly-projects"><thead><tr><th scope="col">周 / 项目 / Run</th><th scope="col" class="num">样本数</th><th scope="col" class="num">Workload</th></tr></thead>
     <tbody>${rows.join('')}</tbody><tfoot><tr><td>总计</td>${numbers(total)}</tr></tfoot></table>`;
 }
 
 function renderSummary() {
+  summaryExport=null;
+  $('#exportSummary').disabled=true;
   document.querySelectorAll('#groupBy button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.g === group)));
   const n = Number($('#range').value), measure = $('#measure').value;
   const last = monday(D.today);
@@ -361,6 +371,7 @@ function renderSummary() {
   $('#measure').hidden = group === 'project';
   if(group === 'project'){
     renderWeeklyProjects(D.entries.filter(e => set.has(monday(e.date))));
+    $('#exportSummary').disabled=!summaryExport;
     return;
   }
   const val = e => measure === 'workload' ? Number(e.workload) || 0 : measure === 'samples' ? Number(e.samples) || 0 : measure === 'weighted' ? weighted(e) : 1;
@@ -375,6 +386,15 @@ function renderSummary() {
   const head = weeks.map(w => `<th class="num" title="${w} 起">${weekName(w).slice(5)}<small>${md(w)}</small></th>`).join('');
   const body = keys.map(k => { const r = table.get(k);
     return `<tr><td class="nw"><span class="name">${esc(k)}</span></td>${weeks.map(w => `<td class="num">${cell(r.get(w))}</td>`).join('')}<td class="num"><b>${fmt(total(r))}</b></td></tr>`; }).join('');
+  const sumWeek = w => keys.reduce((a,k) => a + (table.get(k).get(w) || 0),0);
+  const grandTotal = keys.reduce((a,k) => a + total(table.get(k)),0);
+  summaryExport = {
+    summary:true,
+    columns:[group === 'operator' ? '实验员' : 'PI',...weeks.map(weekName),'合计'],
+    rows:[...keys.map(k => ({values:[k,...weeks.map(w => table.get(k).get(w) || 0),total(table.get(k))]})),
+          {style:'total',values:['合计',...weeks.map(sumWeek),grandTotal]}]
+  };
+  $('#exportSummary').disabled=false;
   const foot = weeks.map(w => `<td class="num">${cell(keys.reduce((a, k) => a + (table.get(k).get(w) || 0), 0))}</td>`).join('');
   $('#summary').innerHTML = `<table><thead><tr><th>${{operator: '实验员', pi: 'PI'}[group]}</th>${head}<th class="num">合计</th></tr></thead><tbody>${body}</tbody>
     <tfoot><tr><td>合计</td>${foot}<td class="num">${fmt(keys.reduce((a, k) => a + total(table.get(k)), 0))}</td></tr></tfoot></table>`;
@@ -521,6 +541,16 @@ $('#prev').onclick = () => { week = addDays(week, -7); render(); };
 $('#next').onclick = () => { week = addDays(week, 7); render(); };
 $('#thisWeek').onclick = () => { week = monday(D.today); render(); };
 $('#opFilter').onchange = renderRecords; $('#search').oninput = renderRecords; $('#pSearch').oninput = renderProjects;
+$('#exportSummary').onclick = async () => {
+  if(!summaryExport)return;
+  const label = {project:'按项目',pi:'按PI',operator:'按实验员'}[group];
+  const scope = group === 'project' ? $('#summaryPi').selectedOptions[0].text : $('#measure').selectedOptions[0].text;
+  const filename = ['Workload汇总',label,scope,$('#range').selectedOptions[0].text,D.today].join('_').replace(/[<>:"/\\|?*]/g,'_');
+  try{
+    await WorkbenchUI.downloadWorkbook(filename+'.xlsx',summaryExport);
+    status('已导出当前汇总。');
+  }catch(error){status(error.message,true);}
+};
 $('#summaryPi').onchange = renderSummary;
 $('#summary').addEventListener('click', event => {
   const button = event.target.closest('[data-summary-node]');
