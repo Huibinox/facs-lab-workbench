@@ -137,12 +137,21 @@ class Dashboard:
         now = datetime.now()
         count = 0
 
+        projects = set()
+        pending = unidentified = 0
+
         def candidates():
-            nonlocal count
+            nonlocal count, pending, unidentified
             for sample, due in samples:
                 if category(sample, now, due=due) != 'active':
                     continue
-                seconds = int((due - now).total_seconds())
+                pending += 1
+                project = (sample.get('project') or '').strip().casefold()
+                if project:
+                    projects.add(project)
+                else:
+                    unidentified += 1
+                seconds = (due - now).total_seconds()
                 if 0 < seconds <= 86400:
                     count += 1
                     yield seconds, sample, due
@@ -150,7 +159,7 @@ class Dashboard:
         nearest = heapq.nsmallest(limit, candidates(), key=lambda item: item[0])
         rows = [dict(project=sample.get('project'), due=due.strftime(STAMP))
                 for _, sample, due in nearest]
-        return count, rows
+        return count, rows, dict(samples=pending, projects=len(projects), unidentified=unidentified)
 
     def samples(self):
         samples, reports = self.current_samples()

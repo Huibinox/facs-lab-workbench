@@ -60,7 +60,7 @@ dialog input{min-width:0;width:100%}.actions{justify-content:flex-end}.empty{tex
 <main class="wrap" id="workbench">
   <section class="metrics" aria-label="样本概况">
     <div class="metric"><span>待上机</span><strong id="metric-active">0</strong></div>
-    <div class="metric deadline"><span>6 小时内到期</span><strong id="metric-urgent">0</strong></div>
+    <div class="metric deadline"><span>24 小时内到期</span><strong id="metric-urgent">0</strong></div>
     <div class="metric"><span>待核对</span><strong id="metric-missing">0</strong></div>
   </section>
   <section class="panel">
@@ -115,11 +115,11 @@ function tick() {
     rows.forEach(row => { row.state = state(row); });
     render();
   }
-  byId('metric-urgent').textContent = rows.filter(row => state(row) === 'active' && seconds(row) <= 21600).length;
+  byId('metric-urgent').textContent = rows.filter(row => state(row) === 'active' && seconds(row) <= 86400).length;
   document.querySelectorAll('[data-time]').forEach(node => {
     const value = seconds(node.sample);
     node.textContent = clock(value);
-    node.className = 'countdown ' + (value <= 21600 ? 'urgent' : value <= 43200 ? 'soon' : value <= 86400 ? 'watch' : '');
+    node.className = 'countdown ' + (value <= 86400 ? 'urgent' : '');
   });
 }
 function render() {

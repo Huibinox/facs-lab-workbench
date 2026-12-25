@@ -3,6 +3,7 @@ import json
 import threading
 from pathlib import Path
 
+from people import ADMIN
 from shared_storage import atomic_json
 from data_root import prepare_root, read_config
 
@@ -48,6 +49,7 @@ class WorkbenchSettings:
             data = self.paths()
             data['root_pending'] = bool(data['data_root']) and str(Path(data['data_root']) / 'Schedule') != data['active_schedule']
             data['people'] = [p['name'] for p in self.hub.people.active()]
+            data['protected_actor'] = '' if self.hub.tasks.admin_verified() else ADMIN
             data['connections'] = {}
             for key in ('schedule', 'samples', 'tasks', 'assay', 'engine'):
                 path = data[key]
@@ -79,6 +81,7 @@ class WorkbenchSettings:
                 value = self.hub.people.canonical(value, required=True)
                 if value not in {p['name'] for p in self.hub.people.active()}:
                     raise ValueError('请选择在职人员。')
+                self.hub.tasks.verify_actor(value, data.get("password"))
                 # Validate both settings documents before updating either file.
                 task = self.hub.tasks.settings()
                 sample = self.samples.settings()

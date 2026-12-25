@@ -26,9 +26,9 @@ def dashboard(hub):
         return monday.isoformat() <= row['date'] < end.isoformat()
 
     def samples():
-        count, rows = hub.sample_dashboard.upcoming()
+        count, rows, sa = hub.sample_dashboard.upcoming()
         return [count, '条待上机 · 未来 24h 到期',
-                [[sample_project_label(r), r['due'][5:16]] for r in rows]]
+                [[sample_project_label(r), r['due'][5:16]] for r in rows], sa]
 
     def schedule():
         rows = sorted((r for r in hub.schedule_store.read()['shifts']

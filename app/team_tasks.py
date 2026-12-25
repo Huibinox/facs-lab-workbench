@@ -1,11 +1,18 @@
 """Shared-folder tasks using the common persistence helper and People roster."""
+import hashlib
+import hmac
 import json
 import os
 import uuid
 from datetime import date, datetime
 from pathlib import Path
 
+from people import ADMIN
 from shared_storage import atomic_json, cached_json
+
+# Local first-use verification. Only the hash of the derived token ships with the app.
+_ADMIN_SALT = bytes.fromhex("c14a895384a50f903b19d2b3e1c20e55")
+_ADMIN_DIGEST = "b6db8af971b6fe4e2835ea99ec8daec5b5ac05cc72a92158ef906d798aae3089"
 
 EMPTY = {"schema": 1, "tasks": []}
 
@@ -19,11 +26,38 @@ class TeamTasks:
     def people(self):
         return self.schedule.store.people
 
+    @property
+    def admin_token(self):
+        return self.config.with_name("admin-local.json")
+
+    def admin_verified(self):
+        try:
+            token = bytes.fromhex(json.loads(self.admin_token.read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):
+            return False
+        return hmac.compare_digest(hashlib.sha256(token).hexdigest(), _ADMIN_DIGEST)
+
+    def verify_actor(self, actor, password):
+        if actor != ADMIN or self.admin_verified():
+            return
+        if not isinstance(password, str) or not password:
+            raise ValueError("请在共享设置中输入管理员密码。")
+        token = hashlib.pbkdf2_hmac("sha256", password.encode(), _ADMIN_SALT, 600000)
+        if not hmac.compare_digest(hashlib.sha256(token).hexdigest(), _ADMIN_DIGEST):
+            raise ValueError("管理员密码错误，请重新输入。")
+        atomic_json(self.admin_token, token.hex())
+
     def settings(self):
         try:
-            return json.loads(self.config.read_text(encoding="utf-8"))
+            settings = json.loads(self.config.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {"folder": "", "actor": ""}
+
+        # Existing installations may have an administrator selected before upgrading.
+        actor = settings.get("actor")
+        if actor and not self.admin_verified() and self.people.canonical(actor) == ADMIN:
+            settings["actor"] = ""
+        return settings
 
     def configure(self, data):
         folder = Path(str(data.get("folder", "")).strip())
@@ -31,6 +65,7 @@ class TeamTasks:
         active = {p["name"] for p in self.people.active()}
         if not folder.is_absolute() or not folder.is_dir() or actor not in active:
             raise ValueError("请选择可访问的共享文件夹，并从 People 中选择姓名。")
+        self.verify_actor(actor, data.get("password"))
         self.config.parent.mkdir(parents=True, exist_ok=True)
         atomic_json(self.config, {"folder": str(folder), "actor": actor})
         return self.listing()

@@ -74,11 +74,11 @@ body{margin:0}.home{max-width:1360px;margin:auto;padding:28px}header{display:fle
 .home-tools{display:grid;grid-template-columns:minmax(0,1fr) clamp(165px,17%,220px);gap:16px;margin-top:20px;align-items:stretch}
 @media(max-width:800px){.home-tools{grid-template-columns:minmax(0,1fr)}}
 .home-tools > section{min-width:0}
-.cv-card{display:flex;flex-direction:column}.cv-fields{display:grid;gap:8px}.cv-footer{margin-top:auto;padding-top:12px}
-.cv-fields label{display:grid;gap:4px;font-size:12px;min-width:0}
-.cv-fields input{width:100%;box-sizing:border-box;font:inherit;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 30%,transparent);border-radius:6px;padding:7px 8px}
-.cv-result{display:block;min-height:2rem;margin-top:8px;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
-.cv-note{font-size:12px;margin:4px 0 0}
+.sa-card{display:flex;flex-direction:column}.sa-fields{display:grid;gap:8px}.sa-footer{margin-top:auto;padding-top:12px}
+.sa-fields label{display:grid;gap:4px;font-size:12px;min-width:0}
+.sa-fields input{width:100%;box-sizing:border-box;font:inherit;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 30%,transparent);border-radius:6px;padding:7px 8px}
+.sa-result{display:block;min-height:2rem;margin-top:8px;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.sa-note{font-size:12px;margin:4px 0 0}
 .flow-lookup{padding:12px 16px;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:12px}
 .flow-lookup h2{font-size:16px;margin:0 12px 7px 0}
 .flow-axis{position:relative;margin:7px 12px 0;height:43px;border-bottom:1px solid color-mix(in srgb,currentColor 30%,transparent)}
@@ -127,15 +127,16 @@ body{margin:0}.home{max-width:1360px;margin:auto;padding:28px}header{display:fle
  </table>
  </div>
 </section>
-<section class="flow-lookup cv-card" aria-labelledby="cv-title">
- <h2 id="cv-title">双值 CV</h2>
- <div class="cv-fields">
-  <label>数值 1<input id="cv-first" type="number" step="any" inputmode="decimal"></label>
-  <label>数值 2<input id="cv-second" type="number" step="any" inputmode="decimal"></label>
+<section class="flow-lookup sa-card" aria-labelledby="sa-title">
+ <h2 id="sa-title">SA 工时预估</h2>
+ <div class="sa-fields">
+  <span class="sa-note" id="sa-count">正在读取待上机样本…</span>
+  <label>参与人数<input id="sa-staff" type="number" min="1" step="1" value="1" inputmode="numeric"></label>
  </div>
- <div class="cv-footer">
-  <p id="cv-note" class="cv-note" hidden></p>
-  <output id="cv-result" class="cv-result" title="样本标准差（n−1）÷ 均值 × 100%" for="cv-first cv-second" aria-live="polite">—</output>
+ <div class="sa-footer">
+  <small>预计用时 · 每人每天 2 项</small>
+  <output id="sa-result" class="sa-result" for="sa-staff" aria-live="polite">—</output>
+  <p class="sa-note" id="sa-note"></p>
  </div>
 </section>
 </div>
@@ -182,12 +183,13 @@ async function load(){
   const response=await fetch('/api/home',{cache:'no-store'});if(!response.ok)throw Error();
   const data=await response.json();document.querySelector('#date').textContent=data.today+' · '+(data.actor||'尚未选择人员');
   parent.postMessage({type:'home-person',actor:data.actor},location.origin);
+  updateSa(data.cards.samples[3]);
   const tiles=Object.entries(names).map(([id,title])=>{
    const [value,label,items]=data.cards[id], tile=node('section','','tile'), header=node('header',''), open=node('button','查看 →');
    open.setAttribute('aria-label','查看'+title);open.onclick=()=>parent.postMessage({type:'home-open',panel:id},location.origin);
    header.append(node('h2',title),open);tile.append(header,cardBody(id,value,label,items,data));return tile;
   });document.querySelector('#cards').replaceChildren(...tiles)
- }catch{document.querySelector('#date').textContent='读取失败，请刷新';document.querySelector('#cards').replaceChildren()}
+ }catch{updateSa(null);document.querySelector('#date').textContent='读取失败，请刷新';document.querySelector('#cards').replaceChildren()}
  finally{busy=false;if(again){again=false;if(visible)load()}}
 }
 
@@ -305,32 +307,23 @@ flowProfile.addEventListener('change', updateFlowLookup);
 flowQuery.addEventListener('input', updateFlowLookup);
 updateFlowLookup();
 
-const cvInputs = [document.querySelector('#cv-first'), document.querySelector('#cv-second')];
-const cvResult = document.querySelector('#cv-result');
-const cvNote = document.querySelector('#cv-note');
-
-function updateCv(){
- const [first, second] = cvInputs.map(input => input.valueAsNumber);
- cvResult.textContent = '—';
- cvNote.hidden = true;
- if(!Number.isFinite(first) || !Number.isFinite(second)) return;
- const scale = Math.max(Math.abs(first), Math.abs(second));
- const a = first / scale, b = second / scale;
- const mean = (a + b) / 2;
- if(!(mean > 0)){
-  cvNote.hidden = false;
-  cvNote.textContent = '均值须大于 0 才能计算 CV。';
-  return;
- }
- const cv = (Math.abs(a - b) / Math.SQRT2) / mean * 100;
- if(!Number.isFinite(cv)){
-  cvNote.hidden = false;
-  cvNote.textContent = '计算结果超出范围。';
-  return;
- }
- cvResult.textContent = new Intl.NumberFormat('zh-CN', {
-  minimumFractionDigits:2, maximumFractionDigits:2
- }).format(cv) + '%';
+const staff=document.querySelector('#sa-staff');
+let saData;
+function updateSa(data){
+ saData=data;
+ const count=document.querySelector('#sa-count'), result=document.querySelector('#sa-result'), note=document.querySelector('#sa-note');
+ result.textContent='—';
+ note.textContent='';
+ if(!data){count.textContent='样本数据暂不可用';return}
+ const {samples,projects,unidentified}=data;
+ count.textContent='待上机 '+samples+' 条 · '+projects+' 个项目';
+ const people=staff.valueAsNumber;
+ if(!Number.isSafeInteger(people)||people<1){note.textContent='请输入正整数人数';return}
+ const hours=projects*4;
+ const minutes=Math.ceil(hours*60/people);
+ result.textContent=unidentified&&!projects?'待补项目号':minutes%60?
+   (minutes>=60?Math.floor(minutes/60)+' 小时 ':'')+minutes%60+' 分':minutes/60+' 小时';
+ note.textContent='共 '+hours+' 人时 · 8 小时/天'+(unidentified?' · '+unidentified+' 条缺项目号未计入':'');
 }
-cvInputs.forEach(input => input.addEventListener('input',updateCv));
+staff.addEventListener('input',()=>updateSa(saData));
 </script></html>

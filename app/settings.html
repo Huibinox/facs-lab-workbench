@@ -5,6 +5,11 @@
 </style>
 <header><div class="page-heading"><h1>共享设置</h1><div class="actions"><button id="reload">检查连接</button><button id="people">人员管理</button></div></div></header>
 <main class="wrap"><section class="panel settings-panel"><div id="settings-rows"></div></section><p id="result" role="status"></p></main>
+<dialog id="admin-dialog"><form method="dialog">
+<h2>管理员验证</h2><p>首次选择 Guibin Huang 时需验证，本机当前 Windows 用户将记住验证结果。</p>
+<label>管理员密码 <input id="admin-password" type="password" autocomplete="off" required autofocus></label>
+<div class="actions"><button type="button" onclick="this.closest('dialog').close('cancel')">取消</button><button type="submit" value="ok">验证并保存</button></div>
+</form></dialog>
 <script src="/ui.js"></script><script>
 const {$,api,esc}=WorkbenchUI;
 let current;
@@ -19,7 +24,17 @@ function render(data){current=data;$('#settings-rows').replaceChildren();for(con
  const actions=document.createElement('div');actions.className='setting-actions';
  if(key!=='actor'){const browse=document.createElement('button');browse.textContent='浏览…';browse.onclick=()=>run(browse,async()=>{const result=await api(key==='engine'?'/api/pdf/browse':'/api/browse',key==='engine'?{}:{initial:input.value});if(result.path)input.value=result.path;});actions.append(browse);}
  const save=document.createElement('button');save.textContent='保存';save.onclick=()=>run(save,async()=>{
-const result=await api('/api/workbench/settings',{key,value:input.value});render(result);$('#result').textContent=key==='data_root'?'总目录已保存，重启后使用。请先把现有数据复制到对应子文件夹。':'已保存并应用设置。';window.parent.postMessage({type:'settings-updated'},location.origin);});actions.append(save);row.append(heading,field,actions);$('#settings-rows').append(row);
+const payload={key,value:input.value};
+if(key==='actor' && data.protected_actor && input.value===data.protected_actor){
+ const dialog=$('#admin-dialog'), password=$('#admin-password');
+ dialog.returnValue='';
+ const closed=new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}));
+ dialog.showModal();await closed;
+ if(dialog.returnValue==='ok')payload.password=password.value;
+ password.value='';
+ if(!payload.password){input.value=data.actor;return}
+}
+const result=await api('/api/workbench/settings',payload);render(result);$('#result').textContent=key==='data_root'?'总目录已保存，重启后使用。请先把现有数据复制到对应子文件夹。':'已保存并应用设置。';window.parent.postMessage({type:'settings-updated'},location.origin);});actions.append(save);row.append(heading,field,actions);$('#settings-rows').append(row);
 }}
 async function run(button,fn){button.disabled=true;try{await fn();}catch(error){$('#result').textContent=error.message;}finally{button.disabled=false;}}
 async function load(){try{render(await api('/api/workbench/settings'));}catch(error){$('#result').textContent=error.message;}}
