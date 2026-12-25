@@ -84,6 +84,43 @@ class TeamTasks:
         except FileNotFoundError:
             return json.loads(json.dumps(EMPTY))
 
+    @staticmethod
+    def read_notices(path):
+        try:
+            state = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {"revision": "", "items": []}
+        if (not isinstance(state, dict) or not isinstance(state.get("revision"), str)
+                or not isinstance(state.get("items"), list)
+                or not all(isinstance(item, str) for item in state["items"])):
+            raise ValueError("公告文件格式异常。")
+        return state
+
+    def notices(self, data=None):
+        settings = self.settings()
+        editable = (self.people.canonical(settings.get("actor")) == ADMIN
+                    and self.admin_verified())
+        if data is not None and not editable:
+            raise ValueError("只有已验证的管理员可以发布公告。")
+        folder = settings.get("folder")
+        if not folder or not Path(folder).is_dir():
+            raise ValueError("请先连接团队共享文件夹。")
+        path = Path(folder) / "notices.json"
+        if data is None:
+            return dict(self.read_notices(path), editable=editable)
+        items = data.get("items")
+        if (not isinstance(items, list) or len(items) > 12
+                or any(not isinstance(item, str) or not item.strip() or len(item) > 160
+                       or len(item.splitlines()) != 1 for item in items)):
+            raise ValueError("最多 12 条公告，每条 1 至 160 字。")
+        store = type(self.schedule.store)(path.parent)
+        with store.locked():
+            if self.read_notices(path)["revision"] != data.get("revision"):
+                raise ValueError("公告已更新，请复制草稿后关闭编辑框，刷新再编辑。")
+            state = dict(revision=uuid.uuid4().hex, items=[item.strip() for item in items])
+            atomic_json(path, state)
+        return dict(state, editable=True)
+
     def listing(self):
         roster = self.people.snapshot()
         settings = self.settings()

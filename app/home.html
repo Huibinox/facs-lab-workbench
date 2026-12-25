@@ -94,7 +94,32 @@ body{margin:0}.home{max-width:1360px;margin:auto;padding:28px}header{display:fle
 .flow-table-wrap{overflow-x:auto}.flow-presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}.flow-lookup td{vertical-align:top}.flow-lookup td div+div{margin-top:4px}
 .flow-note,.flow-status{font-size:12px;margin:8px 0 0}
 .flow-note a{color:inherit;text-decoration:underline}
-</style><div class="home"><header><div><h1>首页</h1><p id="date"></p></div></header><p id="feedback" role="alert"></p><div class="cards" id="cards"></div>
+
+#bulletin{display:flex;align-items:center;gap:10px;padding:4px 12px;margin:0 0 16px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);background:color-mix(in srgb,currentColor 4%,transparent);border-radius:10px;font-size:13px}
+#bulletin b{white-space:nowrap;border-right:1px solid color-mix(in srgb,currentColor 22%,transparent);padding-right:12px}
+#bulletin button{background:transparent;color:inherit;border:0;min-height:28px;padding:2px 6px;font:inherit;cursor:pointer}
+#bulletin button:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
+#bulletin #message{flex:1;text-align:left;min-width:0;overflow:hidden}
+#message span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#message[aria-expanded=true] span{white-space:normal;overflow-wrap:anywhere}
+#pager{display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+#pager button{font-size:18px}
+#notice-dialog{width:min(540px,92vw)}
+#draft{display:block;width:100%;resize:vertical;font:inherit;line-height:1.8;padding:10px;margin-top:12px}
+#notice-error:empty{display:none}
+</style><div class="home"><header><div><h1>首页</h1><p id="date"></p></div></header><section id="bulletin" aria-label="实验室公告" hidden>
+ <b>公告</b>
+ <button id="message" aria-expanded="false" title="点击展开或收起"><span></span></button>
+ <div id="pager"><button aria-label="上一条" id="prev-notice">‹</button><small></small><button aria-label="下一条" id="next-notice">›</button></div>
+ <button id="edit-notices" hidden>编辑公告</button>
+</section>
+<dialog id="notice-dialog" aria-labelledby="notice-heading">
+ <h2 id="notice-heading">编辑公告</h2>
+ <label>每行一条，按顺序轮播。最多 12 条，每条 160 字。清空后发布可撤下全部公告。
+ <textarea id="draft" rows="6" placeholder="在这里输入公告" autofocus></textarea></label>
+ <p role="alert" id="notice-error"></p>
+ <div class="actions"><button id="discard">取消</button><button id="publish" class="primary">发布</button></div>
+</dialog><p id="feedback" role="alert"></p><div class="cards" id="cards"></div>
 <div class="home-tools">
 <section class="flow-lookup" aria-labelledby="flow-title">
  <div class="flow-controls">
@@ -176,10 +201,76 @@ function cardBody(id,value,label,items,data){
 }
 
 
+const board=document.querySelector('#bulletin'), message=board.querySelector('#message');
+const editor=document.querySelector('#notice-dialog'), draft=editor.querySelector('#draft');
+const editButton=board.querySelector('#edit-notices'), publish=editor.querySelector('#publish');
+let notices=[], position=0, revision=null, editingRevision, requestId=0;
+function showNotice(step=0){
+ position=notices.length?(position+step+notices.length)%notices.length:0;
+ message.setAttribute('aria-expanded','false');
+ const line=node('span',notices[position]||'暂无公告');
+ const previous=message.firstElementChild;
+ message.replaceChildren(line);
+ if(step && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+  message.style.position='relative';
+  previous.style.cssText='position:absolute;inset:2px 6px;pointer-events:none';
+  previous.setAttribute('aria-hidden','true');
+  message.append(previous);
+  previous.animate([{transform:'translateY(0)'},{transform:'translateY('+(-step*130)+'%)'}],280).onfinish=()=>previous.remove();
+  line.animate([{transform:'translateY('+(step*130)+'%)'},{transform:'translateY(0)'}],280);
+ }
+ board.querySelector('#pager').hidden=notices.length<2;
+ board.querySelector('small').textContent=(position+1)+' / '+notices.length;
+}
+function applyNotices(data){
+ board.hidden=!data.editable&&!data.items.length;
+ editButton.hidden=!data.editable;
+ if(revision!==data.revision){
+  notices=data.items; revision=data.revision; position=0; showNotice();
+ }
+}
+async function refreshNotices(){
+ const id=++requestId;
+ try{
+  const res=await fetch('/api/notices',{cache:'no-store'});
+  if(!res.ok)throw Error();
+  const data=await res.json();
+  if(id===requestId)applyNotices(data);
+ }catch{if(id===requestId)board.hidden=true}
+}
+message.onclick=()=>message.setAttribute('aria-expanded',String(message.getAttribute('aria-expanded')!=='true'));
+board.querySelector('#prev-notice').onclick=()=>showNotice(-1);
+board.querySelector('#next-notice').onclick=()=>showNotice(1);
+setInterval(()=>{
+ if(visible&&!document.hidden&&!board.hidden&&!editor.open&&notices.length>1&&!board.matches(':hover,:focus-within')&&message.getAttribute('aria-expanded')!=='true')showNotice(1);
+},8000);
+editButton.onclick=()=>{
+ editingRevision=revision;
+ draft.value=notices.join('\n');
+ editor.querySelector('#notice-error').textContent='';
+ editor.showModal();
+};
+editor.querySelector('#discard').onclick=()=>editor.close();
+editor.oncancel=e=>{if(publish.disabled)e.preventDefault()};
+publish.onclick=async()=>{
+ const items=draft.value.split('\n').map(s=>s.trim()).filter(Boolean);
+ if(!items.length&&notices.length&&!confirm('确定撤下全部公告？'))return;
+ const cancel=editor.querySelector('#discard');
+ publish.disabled=cancel.disabled=draft.disabled=true;
+ try{
+  const res=await fetch('/api/notices',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:editingRevision,items})});
+  const data=await res.json();
+  if(!res.ok)throw Error(data.error||'发布失败');
+  ++requestId;applyNotices(data);editor.close();
+ }catch(e){editor.querySelector('#notice-error').textContent=e.message;refreshNotices()}
+ finally{publish.disabled=cancel.disabled=draft.disabled=false}
+};
+
 let busy=false,visible=true,again=false;
 async function load(){
  if(busy){again=true;return} busy=true;
  try{
+  refreshNotices();
   const response=await fetch('/api/home',{cache:'no-store'});if(!response.ok)throw Error();
   const data=await response.json();document.querySelector('#date').textContent=data.today+' · '+(data.actor||'尚未选择人员');
   parent.postMessage({type:'home-person',actor:data.actor},location.origin);

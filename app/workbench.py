@@ -73,6 +73,7 @@ class Hub(BaseHTTPRequestHandler):
                 "/api/workbench/settings":self.server.settings.save,
                 "/api/theme":self.server.settings.save_theme,
                 "/api/tasks/settings":self.server.tasks.configure,
+                "/api/notices":self.server.tasks.notices,
                 "/api/tasks/action":self.server.tasks.action,
                 "/api/assay/organize/scan":self.server.assay.organizer.scan,
                 "/api/assay/organize/edit":self.server.assay.organizer.edit,
@@ -117,6 +118,7 @@ class Hub(BaseHTTPRequestHandler):
         if self.path == "/api/settings":
             return self.send_json(200, {"schedule": str(schedule_root())})
         readers = {
+            "/api/notices":self.server.tasks.notices,
             "/api/home":lambda: dashboard(self.server),
             "/api/workbench/settings":self.server.settings.listing,
             "/api/theme":self.server.settings.theme,
