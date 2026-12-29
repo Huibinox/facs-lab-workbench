@@ -112,6 +112,7 @@ function clock(value) {
   return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
 }
 function tick() {
+  if(!hasSnapshot){byId('metric-urgent').textContent='—';return}
   if (rows.some(row => row.state === 'active' && seconds(row) <= 0)) {
     rows.forEach(row => { row.state = state(row); });
     render();
@@ -133,8 +134,8 @@ function tick() {
 function render() {
   const counts = Object.fromEntries(Object.keys(tabs).map(key=>[key,0]));
   for (const r of rows) counts[state(r)]++;
-  byId('metric-active').textContent = counts.active;
-  byId('metric-missing').textContent = counts.missing;
+  byId('metric-active').textContent = hasSnapshot?counts.active:'—';
+  byId('metric-missing').textContent = hasSnapshot?counts.missing:'—';
   byId('tabs').replaceChildren(...Object.entries(tabs).map(([key,label]) => {
     const button=el('button',label+' '+counts[key]);
     button.setAttribute('aria-pressed',key===tab);
@@ -150,7 +151,7 @@ function render() {
   updateSelection();
   table.replaceChildren();
   if (!visible.length) {
-    const cell=el('td','当前没有符合条件的样本'); cell.colSpan=6; cell.className='empty';
+    const cell=el('td',hasSnapshot?'当前没有符合条件的样本':'正在等待共享盘样本数据…'); cell.colSpan=6; cell.className='empty';
     const row=el('tr',''); row.append(cell); table.append(row); return;
   }
   let group;
@@ -227,19 +228,30 @@ byId('complete-selected').onclick = async () => {
     await refresh();
   }
 };
-async function refresh() {
+let retryTimer,hasSnapshot=false;
+async function refresh(force=false) {
   if (reading || busy) return;
   reading=true;
   try {
-    const data=await request('samples');
+    const data=await request(force===true?'samples?refresh=1':'samples',{signal:AbortSignal.timeout(8000)});
+    clearTimeout(retryTimer);
+    if(data.syncing||data.scanning||(!data.online&&!data.error))
+      retryTimer=setTimeout(()=>{if(onScreen())refresh()},1500);
     const fingerprint = list => JSON.stringify(list.map(({seconds,...row})=>row));
-    const changed = !online || fingerprint(rows) !== fingerprint(data.rows);
+    const changed = hasSnapshot!==data.ready || online!==data.online || fingerprint(rows) !== fingerprint(data.rows);
     if (changed) { rows=data.rows; now=Date.now(); }
-    online=true;
-    byId('connection').textContent='共享盘已连接 · '+data.synced;
+    hasSnapshot=data.ready;
+    online=data.online;
+    const progress=data.error?'同步失败 · '+data.error:data.progress;
+    byId('connection').textContent=online?'共享盘已连接 · '+data.synced+(data.scanning?' · 检查 Excel 中':''):
+      (data.ready?'缓存只读 · '+data.synced+' · ':'')+progress;
     byId('reports').textContent=data.reports.join('\n');
     byId('report-title').textContent='导入与核对记录（'+data.reports.length+'）';
     if (changed) render(); else { updateSelection(); tick(); }
+    if(!data.ready){
+      byId('metric-caption').textContent=progress;
+      byId('metric-urgent').textContent='—';
+    }
   } catch(error) {
     online=false; byId('connection').textContent='共享盘未连接'; notice(error.message,true); render();
   } finally { reading=false; }
@@ -265,7 +277,7 @@ function bindForm(id, callback) {
   const form=byId(id);
   form.onsubmit=async event=>{
     event.preventDefault();
-    if (busy) return;
+    if (busy || (id==='edit-form' && !online)) return;
     busy=true;
     const submit=form.querySelector('button.primary'), error=form.querySelector('[data-error]');
     submit.disabled=true; error.textContent='';
@@ -293,7 +305,7 @@ byId('browse-samples').onclick = async event => {
 document.querySelectorAll('[data-close]').forEach(button=>button.onclick=()=>button.closest('dialog').close());
 
 byId('search').oninput=render;
-byId('refresh').onclick=refresh;
+byId('refresh').onclick=()=>refresh(true);
 let panelVisible=true;
 const parentOrigin=document.referrer?new URL(document.referrer).origin:'';
 const onScreen=()=>!document.hidden&&panelVisible;

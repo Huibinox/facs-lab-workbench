@@ -1,10 +1,10 @@
-# FACS Lab Workbench V6.0.1.0
+# FACS Lab Workbench V6.0.1.1
 
-[下载完整版](https://github.com/Huibinox/facs-lab-workbench/releases/download/v6.0.1.0/FACS-Lab-Workbench-6.0.1.0-Full.zip) · [安装说明](INSTALL.md)
+[下载更新包](https://github.com/Huibinox/facs-lab-workbench/releases/download/v6.0.1.1/FACS-Lab-Workbench-6.0.1.1-Update.zip) · [下载完整版](https://github.com/Huibinox/facs-lab-workbench/releases/download/v6.0.1.1/FACS-Lab-Workbench-6.0.1.1-Full.zip) · [安装说明](https://github.com/Huibinox/facs-lab-workbench/blob/v6.0.1.1/INSTALL.md)
 
-首次安装、V5.5 和体验版用户请使用完整版，将文件一起解压到共享盘 01-Install，直接运行其中的 FACS-Setup.exe。更新包仅供兼容的正式版安装源使用。请勿运行旧版 BAT 或覆盖原有业务数据。
+首页和样本管理共用本机 SQLite 缓存。初次加载建立缓存，重启后先显示上次同步结果，核对期间只读。Excel 在后台扫描，每日备份延迟两分钟启动。
 
-本版增加今日团队状态、SA 空闲工时估算、SumatraPDF 批量提交、共享 JSON 备份及本机诊断。首页卡片独立加载，实验排班按单条变动提交。
+已有 V6.0.1.0 正式版的管理员将更新包解压到共享盘 01-Install，保留 FACS-Setup.exe 和内部 Workbench.zip 压缩格式，最后替换 release.txt。成员重新启动桌面工作台并确认更新。首次安装、V5.5 和体验版用户请下载完整版。
 
 ## 历史版本（以下安装步骤仅适用于旧版）
 

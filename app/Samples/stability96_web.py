@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from local_http import local_server
+from Samples.sample_cache import SampleCache
 from Samples.stability96 import STAMP, SharedStore, atomic_json, category, deadline, replay
 
 ROOT = Path(__file__).resolve().parent
@@ -34,7 +35,7 @@ class Dashboard:
         self.scan_notes = {}        # shared folder -> notes from the last scan
         self.last_scan = {}         # shared folder -> time.monotonic() of the last scan
         self.replay_lock = threading.Lock()
-        self.replay_cache = None
+        self.caches = {}
 
     def save_seen(self):
         try:
@@ -52,12 +53,15 @@ class Dashboard:
             for directory in (store.root, store.root / "待导入"):
                 if not directory.is_dir():
                     continue
-                for path in sorted(directory.iterdir()):
-                    if path.name.startswith("~$") or path.suffix.lower() not in (".xlsx", ".xlsm") or not path.is_file():
+                with os.scandir(directory) as entries:
+                    candidates = sorted(entries,key=lambda item:item.name.casefold())
+                for entry in candidates:
+                    path = Path(entry.path)
+                    if path.name.startswith("~$") or path.suffix.lower() not in (".xlsx", ".xlsm") or not entry.is_file():
                         continue
                     key = shared + "|" + str(path)
                     try:
-                        stat = path.stat()
+                        stat = entry.stat()
                         signature = [stat.st_size, stat.st_mtime_ns]
                         if time.time() - stat.st_mtime < 3:
                             continue
@@ -66,7 +70,8 @@ class Dashboard:
                             if len(known) > 2:          # same unchanged file failed before
                                 notes.append(f"{path.name}：{known[2]}")
                             continue
-                        store.import_file(path, actor)
+                        if store.import_file(path, actor):
+                            self.cache(store).invalidate()
                         self.seen[key] = signature
                         changed = True
                     except ValueError as exc:           # content problem: remember, don't re-read
@@ -114,29 +119,26 @@ class Dashboard:
             raise ValueError("请在共享设置中保存姓名。")
         return SharedStore(settings["shared"]), settings["actor"]
 
-    def current_samples(self):
-        store, actor = self.connected()
-        if not store.root.is_dir():
-            raise OSError("共享文件夹不可访问。")
-        shared = str(store.root)
-        last = self.last_scan.get(shared)
-        if last is None:
-            self.scan(store, actor)                     # first load: import before showing data
-        elif time.monotonic() - last >= SCAN_INTERVAL:
-            self.scan_in_background(store, actor)       # later: never block the refresh
+    def cache(self, store):
+        key = os.path.normcase(str(store.root))
         with self.replay_lock:
-            events = store.read_events()
-            cached = self.replay_cache
-            # SharedStore keeps the same objects for unchanged immutable events.
-            if (cached is None or cached[0] != shared or len(cached[1]) != len(events)
-                    or any(old is not new for old, new in zip(cached[1], events))):
-                samples, reports = replay(events)
-                timed_samples = [(sample, deadline(sample)) for sample in samples.values()]
-                cached = self.replay_cache = (shared, events, timed_samples, reports)
-        return cached[2], list(self.scan_notes.get(shared, [])) + cached[3]
+            if key not in self.caches:
+                self.caches[key] = SampleCache(self.config.parent, store)
+            return self.caches[key]
+
+    def current_samples(self, force=False):
+        store, actor = self.connected()
+        shared = str(store.root)
+        samples, reports, status = self.cache(store).get(force)
+        if status['online'] and time.monotonic()-self.last_scan.get(shared,-SCAN_INTERVAL)>=SCAN_INTERVAL:
+            self.scan_in_background(store, actor)
+        status['scanning'] = self.scan_lock.locked()
+        return samples, list(self.scan_notes.get(shared, [])) + reports, status
 
     def upcoming(self, limit=4):
-        samples, _ = self.current_samples()
+        samples, _, status = self.current_samples()
+        if not status['ready']:
+            return None, [], dict(sync=status)
         now = datetime.now()
         count = 0
 
@@ -162,17 +164,17 @@ class Dashboard:
         nearest = heapq.nsmallest(limit, candidates(), key=lambda item: item[0])
         rows = [dict(project=sample.get('project'), due=due.strftime(STAMP))
                 for _, sample, due in nearest]
-        return count, rows, dict(samples=pending, projects=len(projects), unidentified=unidentified)
+        return count, rows, dict(samples=pending, projects=len(projects), unidentified=unidentified, sync=status)
 
-    def samples(self):
-        samples, reports = self.current_samples()
+    def samples(self, force=False):
+        samples, reports, status = self.current_samples(force)
         now = datetime.now()
         rows = []
         for sample, due in samples:
             rows.append(dict(sample, state=category(sample, now, due=due),
                              due=due.strftime(STAMP) if due else "",
                              seconds=int((due - now).total_seconds()) if due else None))
-        return dict(rows=rows, reports=reports, synced=now.strftime(STAMP))
+        return dict(rows=rows, reports=reports, **status)
 
     def upload(self, name, body):
         store, actor = self.connected()
@@ -194,7 +196,9 @@ class Dashboard:
                 os.replace(temp, target)
         finally:
             Path(temp).unlink(missing_ok=True)
-        return store.import_file(target, actor)
+        result = store.import_file(target, actor)
+        self.cache(store).invalidate()
+        return result
 
     def action(self, data):
         store, actor = self.connected()
@@ -209,6 +213,7 @@ class Dashboard:
                 raise ValueError("请填写项目号及完整的当地采样时间。")
             value = dict(project=project, collected=parsed.strftime(STAMP))
         store.action(kind, data["bas"], actor, data["expected"], value)
+        self.cache(store).invalidate()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -233,8 +238,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.response(200, self.server.page, "text/html; charset=utf-8")
                 if self.path == "/api/settings":
                     return self.response(200, app.settings())
-                if self.path == "/api/samples":
-                    return self.response(200, app.samples())
+                if self.path in ("/api/samples","/api/samples?refresh=1"):
+                    return self.response(200, app.samples(self.path.endswith("=1")))
             else:
                 size = int(self.headers.get("Content-Length", 0))
                 if not 0 < size <= MAX_UPLOAD:

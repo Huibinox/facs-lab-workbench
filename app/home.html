@@ -281,7 +281,12 @@ async function loadOne(id){
   document.querySelector('#date').textContent=data.today+' · '+(data.actor||'请选择人员')+'  /  正式版';
   parent.postMessage({type:'home-person',actor:data.actor},location.origin);
   if(id==='team'){capacity=sa;updateSa(saData,saError)}
-  if(id==='samples')updateSa(sa,label);
+  if(id==='samples'){
+   updateSa(sa?.sync?.ready===false?null:sa,label);
+   clearTimeout(sampleRetry);
+   if(sa?.sync && (!sa.sync.online||sa.sync.scanning))
+    sampleRetry=setTimeout(()=>{if(visible&&!document.hidden)loadOne('samples')},sa.sync.error?10000:1500);
+  }
   bodies[id].replaceChildren(cardBody(id,value,label,items,data))
  }catch{
   bodies[id].textContent='读取超时或失败，稍后自动重试';
@@ -293,7 +298,7 @@ function load(){refreshNotices();Object.keys(bodies).forEach(loadOne)}
 window.addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin)return;if(e.data?.type==='panel-visibility'){visible=e.data.visible;if(visible)load()}});
 setInterval(()=>{if(visible&&!document.hidden)load()},30000);
 const staff=document.querySelector('#sa-staff');
-let saData,saError,capacity;
+let saData,saError,capacity,sampleRetry;
 function updateSa(data,error){
  saError=error;
  saData=data;
@@ -302,7 +307,7 @@ function updateSa(data,error){
  note.textContent='';
  if(!data){count.textContent=error||'首页连接失败，请重新打开工作台。';return}
  const {samples,projects,unidentified}=data;
- count.textContent='待上机 '+samples+' 条 · '+projects+' 个项目';
+ count.textContent='待上机 '+samples+' 条 · '+projects+' 个项目'+(data.sync&&!data.sync.online?' · 缓存 '+data.sync.synced:'');
  const people=staff.valueAsNumber;
  if(!Number.isSafeInteger(people)||people<1){note.textContent='请输入正整数人数';return}
  const hours=projects*4;
@@ -318,4 +323,5 @@ function updateSa(data,error){
 }
 staff.addEventListener('input',()=>updateSa(saData,saError));
 load();
+setInterval(()=>{if(visible&&!document.hidden)loadOne('samples')},10000);
 </script></html>

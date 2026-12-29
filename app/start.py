@@ -60,7 +60,9 @@ def start():
     path=connect(workbench.SETTINGS)
     if not path:return 0
     from daily import backup
-    threading.Thread(target=backup,args=(path,),daemon=True).start()
+    timer = threading.Timer(120, backup, args=(path,))
+    timer.daemon = True
+    timer.start()
     return workbench.main()
 if __name__=='__main__':
     try:sys.exit(start())

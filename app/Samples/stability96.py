@@ -199,8 +199,9 @@ class SharedStore:
             if kind == 'undo' and not sample['done']: raise ValueError('此样本已经恢复为未完成')
             self.append_locked(events, kind, dict(bas=bas, value=value), actor)
 
-def replay(events):
-    samples, reports = {}, []
+def replay(events, samples=None, reports=None):
+    if samples is None: samples = {}
+    if reports is None: reports = []
     for event in events:
         kind, p = event['kind'], event['payload']
         if kind == 'import':

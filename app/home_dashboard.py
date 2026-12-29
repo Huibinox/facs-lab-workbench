@@ -17,7 +17,7 @@ def dashboard(hub, only=None):
     monday = today - timedelta(days=today.weekday())
     end = monday + timedelta(days=7)
     actor = hub.tasks.settings().get('actor', '')
-    if actor:
+    if actor and only != 'samples':
         actor = hub.people.canonical(actor)
 
     weekdays = [(monday + timedelta(days=i)).isoformat() for i in range(7)]
@@ -37,7 +37,15 @@ def dashboard(hub, only=None):
             return [None, str(exc) if str(exc).startswith('请在共享设置') else '样本数据读取失败，请查看样本清单。', []]
         except (KeyError, TypeError, AttributeError):
             return [None, '请检查样本数据和 Samples 模块版本。', []]
-        return [count, '条待上机 · 未来 24h 到期',
+        sync=sa.get('sync',{})
+        label='条待上机 · 未来 24h 到期'
+        if not sync.get('ready',True):
+            label='共享盘读取失败，稍后重试' if sync.get('error') else sync.get('progress','同步中')
+        elif not sync.get('online',True):
+            label+=' · 缓存 '+sync['synced']+(' · 未连接' if sync.get('error') else ' · 核对中')
+        elif sync.get('scanning'):
+            label+=' · 正在检查 Excel'
+        return [count, label,
                 [[sample_project_label(r), r['due'][5:16]] for r in rows], sa]
 
     def team():
