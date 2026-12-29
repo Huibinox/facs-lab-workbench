@@ -223,7 +223,7 @@ function showNotice(step=0){
  board.querySelector('small').textContent=(position+1)+' / '+notices.length;
 }
 function applyNotices(data){
- board.hidden=!data.editable&&!data.items.length;
+ board.hidden=false;
  editButton.hidden=!data.editable;
  if(revision!==data.revision){
   notices=data.items; revision=data.revision; position=0; showNotice();
@@ -233,10 +233,12 @@ async function refreshNotices(){
  const id=++requestId;
  try{
   const res=await fetch('/api/notices',{cache:'no-store'});
-  if(!res.ok)throw Error();
   const data=await res.json();
+  if(!res.ok)throw Error(data.error);
   if(id===requestId)applyNotices(data);
- }catch{if(id===requestId)board.hidden=true}
+ }catch(e){
+  if(id===requestId)applyNotices({revision:'offline',editable:false,items:[e.message==='请先连接团队共享文件夹。'?e.message:'公告读取失败，请检查团队共享目录。']});
+ }
 }
 message.onclick=()=>message.setAttribute('aria-expanded',String(message.getAttribute('aria-expanded')!=='true'));
 board.querySelector('#prev-notice').onclick=()=>showNotice(-1);
@@ -274,7 +276,8 @@ async function load(){
   const response=await fetch('/api/home',{cache:'no-store'});if(!response.ok)throw Error();
   const data=await response.json();document.querySelector('#date').textContent=data.today+' · '+(data.actor||'尚未选择人员');
   parent.postMessage({type:'home-person',actor:data.actor},location.origin);
-  updateSa(data.cards.samples[3]);
+  const sampleCard=data.cards.samples;
+  updateSa(sampleCard[3],sampleCard[0]===null?sampleCard[1]:'首页模块版本不匹配，请覆盖完整 app 后重启。');
   const tiles=Object.entries(names).map(([id,title])=>{
    const [value,label,items]=data.cards[id], tile=node('section','','tile'), header=node('header',''), open=node('button','查看 →');
    open.setAttribute('aria-label','查看'+title);open.onclick=()=>parent.postMessage({type:'home-open',panel:id},location.origin);
@@ -399,13 +402,14 @@ flowQuery.addEventListener('input', updateFlowLookup);
 updateFlowLookup();
 
 const staff=document.querySelector('#sa-staff');
-let saData;
-function updateSa(data){
+let saData,saError;
+function updateSa(data,error){
+ saError=error;
  saData=data;
  const count=document.querySelector('#sa-count'), result=document.querySelector('#sa-result'), note=document.querySelector('#sa-note');
  result.textContent='—';
  note.textContent='';
- if(!data){count.textContent='样本数据暂不可用';return}
+ if(!data){count.textContent=error||'首页连接失败，请重新打开工作台。';return}
  const {samples,projects,unidentified}=data;
  count.textContent='待上机 '+samples+' 条 · '+projects+' 个项目';
  const people=staff.valueAsNumber;
@@ -416,5 +420,5 @@ function updateSa(data){
    (minutes>=60?Math.floor(minutes/60)+' 小时 ':'')+minutes%60+' 分':minutes/60+' 小时';
  note.textContent='共 '+hours+' 人时 · 8 小时/天'+(unidentified?' · '+unidentified+' 条缺项目号未计入':'');
 }
-staff.addEventListener('input',()=>updateSa(saData));
+staff.addEventListener('input',()=>updateSa(saData,saError));
 </script></html>

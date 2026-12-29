@@ -6,7 +6,7 @@ import re
 import uuid
 from pathlib import Path
 
-from shared_storage import atomic_json, cached_json
+from shared_storage import atomic_json, cached_json, file_lock
 
 ADMIN = "Guibin Huang"
 ROLES = ("Analyst", "PI")
@@ -25,6 +25,11 @@ DEFAULTS = [
     ("Nannan Kong", ["PI"], ["孔楠楠"], True),
     ("Xiaofeng Li", ["PI"], [], False),
 ]
+
+
+def is_supervisor(person):
+    return bool(person and person.get("active") and not person.get("removed")
+                and person["name"] != ADMIN and person.get("supervisor") is True)
 
 
 def seed():
@@ -66,6 +71,11 @@ class PeopleStore:
         try:
             return self._validate(__import__("json").loads(self.path.read_text(encoding="utf-8")))
         except FileNotFoundError:
+            pass
+        # Home and notices can request the first roster simultaneously.
+        with file_lock(self.directory / "people-init.lock"):
+            if self.path.exists():
+                return self._validate(__import__("json").loads(self.path.read_text(encoding="utf-8")))
             try:
                 roster = __import__("json").loads(self.legacy_path.read_text(encoding="utf-8"))
                 state = _legacy_seed(roster)
@@ -91,6 +101,13 @@ class PeopleStore:
         for person in state["people"]:
             if not isinstance(person, dict) or not NAME.fullmatch(str(person.get("name", ""))):
                 raise ValueError("People 姓名格式无效。")
+            roles = person.get("roles", [])
+            if "Supervisor" in roles or "主管" in roles:
+                person["roles"] = [r for r in roles if r not in ("Supervisor", "主管")]
+                person["supervisor"] = True
+            person.setdefault("supervisor", person.get("is_supervisor") is True)
+            if person["name"] == ADMIN:
+                person["supervisor"] = False
             if not set(person.get("roles", [])).issubset(ROLES) or not person.get("roles"):
                 raise ValueError("People 角色无效。")
             if not isinstance(person.get("aliases", []), list) or not isinstance(person.get("active"), bool):
@@ -180,6 +197,11 @@ class PeopleStore:
                         aliases.insert(0, old)
                     person.update(name=name, aliases=aliases, roles=roles,
                                   active=bool(data.get("active", True)), admin=name == ADMIN)
+                if "supervisor" in data:
+                    if not isinstance(data["supervisor"], bool) or (name == ADMIN and data["supervisor"]):
+                        raise ValueError("管理员不能兼任主管。")
+                    person["supervisor"] = data["supervisor"]
+                    person.pop("is_supervisor", None)
             elif kind in ("disable", "enable", "remove"):
                 if not person:
                     raise ValueError("找不到该人员。")

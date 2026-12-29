@@ -30,7 +30,6 @@ td.drop-target{background:#def2eb;outline:2px solid #258778;outline-offset:-2px}
 #people-list button{width:100%;text-align:left;margin:2px 0}
 #personnel-actions{flex-wrap:wrap}#manage-error{color:#a02632;font-size:13px}
 .controls[aria-label]{gap:8px}
-#manual-save:not(:disabled){background:#10544e;border-color:#10544e;box-shadow:0 0 0 2px #c7e6df}
 #sync-status{padding:5px 8px;border-radius:6px;background:#e3efed;color:#244c46}
 #people-list{max-height:min(225px,28vh)}
 #people-list button:hover{background:#e6f3ef}
@@ -51,7 +50,6 @@ td{height:112px}td.today-column{background:#f2faf7}
 td.drop-target{background:#d0eee1;outline:2px solid #087462}
 .add,.toolbar button,.toolbar select{min-height:40px}
 #prev,#next{min-width:40px;font-size:19px;line-height:1}
-#manual-save:not(:disabled){box-shadow:none}
 .calendar:focus-visible{outline:2px solid #147f74;outline-offset:2px}
 @media(max-width:650px){header{padding:16px 12px}.status-row{padding:0 10px 8px;gap:6px}.toolbar .controls{width:100%}}
 header h1{margin:0}
@@ -66,17 +64,34 @@ td.today-column,.today{background:#eee9fa!important;color:#433182}
 button,select,input{border-color:#dad7e7}
 button:hover:not(:disabled){border-color:#b7aadf}
 button:focus-visible,input:focus-visible,select:focus-visible,.calendar:focus-visible{outline-color:#6554c5}
-#manual-save:not(:disabled){background:#5143a3;border-color:#5143a3}
 #sync-status{background:#eee9fa;color:#433182}
 td.drop-target{background:#e9dffc!important;outline-color:#6554c5}
 .add:hover,#people-list button:hover{background:#f2effb}
 dialog::backdrop{background:#21183166}
+
+ .off{--accent:#565658;--card:#e1e1e1}
+ html[data-theme=black-gold] .off{--accent:#c2c2c2;--card:#404040}
+ .off.pending{--accent:#616161;--card:#f4f4f4}
+ html[data-theme=black-gold] .off.pending{--accent:#a6a6aa;--card:#262627}
+ #roster .shift.off:not(.pending){background:var(--card);border-color:color-mix(in srgb,var(--accent) 35%,var(--card));border-left-color:var(--accent)}
+ #roster .shift.off.pending{background-color:var(--card);border-style:dashed;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Cpath d='M-8 16L16 -8M0 24L24 0' stroke='%23868a90' stroke-opacity='.48' stroke-width='1.45' stroke-dasharray='6 5.314'/%3E%3C/svg%3E")}
+ .pending .ink{background:var(--card);box-shadow:0 0 3px 2px var(--card);font:inherit;color:inherit}
+
+#leave-queue button{display:grid;gap:5px;text-align:left;width:100%;margin:6px 0;padding:10px}
+#leave-queue small{font-weight:400}
+#leave-error{color:#c14d42}
+#leave-form .pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#leave-form label{display:grid;gap:5px;min-width:0;margin:6px 0}
+#leave-form input,#leave-form select{width:100%;min-width:0}
+#leave-form .actions{flex-wrap:wrap}
+#leave-form [readonly]{opacity:.75}
+#leave-form p{font-size:13px}
 </style>
 <header><div class="page-heading"><h1>实验排班</h1><div class="actions"></div></div></header>
 <main>
 <div class="toolbar">
 <div class="controls"><h2 id="range"></h2><button id="prev" aria-label="上一周">‹</button><button id="next" aria-label="下一周">›</button><button id="current">本周</button><p class="foot" id="sync-status" role="status">正在连接共享排班…</p></div>
-<div class="controls" role="group" aria-label="筛选与保存"><select id="filter" aria-label="按 PI 筛选"><option value="">全部 PI</option></select><button id="new" class="primary">＋ 新增安排</button><button id="manual-save" class="primary" disabled>手动保存</button><button id="discard" hidden>放弃改动</button></div>
+<div class="controls" role="group" aria-label="排班操作"><select id="filter" aria-label="按 PI 筛选"><option value="">全部 PI</option></select><button id="new" class="primary">＋ 新增安排</button><button id="leave-new">登记休息</button><button id="leave-inbox">我的休息</button><button id="retry-shift" hidden>重试保存</button><button id="reset-shift" hidden>载入共享版本</button></div>
 </div>
 
 <div class="calendar" tabindex="0" role="region" aria-label="周排班，可横向滚动"><table aria-label="实验员周排班"><thead id="days"></thead><tbody id="roster"></tbody></table></div>
@@ -89,9 +104,38 @@ dialog::backdrop{background:#21183166}
 <div class="pair"><label>开始时间<input type="time" name="start" required></label><label>结束时间<input type="time" name="end" required></label></div>
 <label>任务<input name="task" required maxlength="80"></label>
 <div class="quick-actions"><button type="button" id="related-assay">查看方法</button><button type="button" id="related-tasks">相关待办</button></div><p id="error" role="alert"></p>
-<div class="actions"><button type="button" class="delete" id="remove" hidden>删除</button><button type="button" id="cancel">取消</button><button class="primary">完成编辑</button></div>
+<div class="actions"><button type="button" class="delete" id="remove" hidden>删除</button><button type="button" id="cancel">取消</button><button class="primary">确认安排</button></div>
 </form>
 </dialog>
+<dialog id="leave-list">
+ <h2>休息计划</h2>
+ <div id="leave-queue"></div>
+ <div class="actions"><button onclick="$('leave-list').close()">关闭</button></div>
+</dialog>
+<dialog id="leave-editor">
+ <form id="leave-form">
+  <h2 id="leave-title"></h2>
+  <p id="leave-person"></p>
+  <div class="pair">
+   <label>开始日期<input name="first" type="date" required></label>
+   <label>结束日期<input name="last" type="date" required></label>
+  </div>
+  <label>时段<select name="period"><option value="day">全天</option><option value="am">上午</option><option value="pm">下午</option><option value="custom">自定义时间</option></select></label>
+  <div class="pair">
+   <label>开始时间<input name="start" type="time" required></label>
+   <label>结束时间<input name="end" type="time" required></label>
+  </div>
+  <p id="leave-hint"></p>
+  <p id="leave-error" role="alert"></p>
+  <div class="actions">
+   <button type="button" id="withdraw" class="delete">撤销申请</button>
+   <button type="button" id="leave-close">关闭</button>
+   <button type="button" id="reject">驳回</button>
+   <button type="submit" id="leave-submit" class="primary">提交</button>
+  </div>
+ </form>
+</dialog>
+
 <script>
 let personnel = {staff:[], pi:[]};
 const colors = [['#397557','#eaf3ed'],['#3c6fa3','#eaf1fa'],['#9a6728','#fbf1e3'],['#80529f','#f2ebf7'],['#a14f70','#f8eaf0']];
@@ -127,7 +171,7 @@ let shifts = [];
 let version = null;
 let refreshing = false;
 let saving = false;
-let stale = false;
+let unsavedChange = null;
 let dirty = false;
 let draggedId = null;
 
@@ -138,6 +182,134 @@ function status(message, state = 'ready') {
 }
 const dragType = 'application/x-lab-schedule-id';
 
+let leave={items:[],actor:'',supervisor:false}, leaveBusy=false, editingLeave, openingActor;
+let draftLeaveVersion=null;
+const leaveDialog=$('leave-editor'), lf=$('leave-form').elements;
+const presets={day:['08:30','17:30'],am:['08:30','12:00'],pm:['13:00','17:30']};
+const leaveStates={pending:'待审批',approved:'已批准',rejected:'已驳回'};
+function leaveDay(r,d){
+  if(r.state==='rejected'||d<r.first||d>r.last)return null;
+  const start=r.period!=='custom'||d===r.first?r.start:'00:00', end=r.period!=='custom'||d===r.last?r.end:'24:00';
+  if(start>=end)return null;
+  const label=r.period!=='custom'||r.first===r.last?({day:'全天休息',am:'上午休息',pm:'下午休息',custom:'休息'})[r.period]:
+    (d>r.first&&d<r.last?'全天休息':'跨日休息');
+  return {start,end,label};
+}
+function leaveRange(r){
+  if(r.first===r.last)return r.first+' '+r.start+'–'+r.end;
+  return r.period==='custom'?r.first+' '+r.start+' 至 '+r.last+' '+r.end:
+    r.first+' 至 '+r.last+' 每天 '+r.start+'–'+r.end;
+}
+function appendLeave(cell,r,d){
+  const {start,end,label}=leaveDay(r,d);
+  const card=element('button','','shift off'+(r.state==='pending'?' pending':''));
+  for(const [tag,text] of [['small',start+'–'+end],['strong',label],['small',leaveStates[r.state]]]){
+    const part=element(tag,'');part.append(element('span',text,'ink'));card.append(part);
+  }
+  card.title=r.name+' · '+leaveRange(r);
+  card.onclick=()=>openLeave(r);
+  const before=[...cell.querySelectorAll('.shift')].find(el=>el.firstChild.textContent.slice(0,5)>start);
+  cell.insertBefore(card,before||null);
+}
+function restWarning(shift){
+  return leave.items.filter(r=>{
+    const span=leaveDay(r,shift.date);
+    return span&&[shift.staff,shift.pi].includes(r.name)&&span.start<shift.end&&shift.start<span.end;
+  }).map(r=>r.name+'（'+leaveStates[r.state]+'）').join('、');
+}
+function updateLeaveControls(){
+  const count=leave.items.filter(r=>r.state==='pending'&&r.name!==leave.actor).length;
+  $('leave-inbox').textContent=leave.supervisor?'休息审批 · '+count:'我的休息';
+  $('leave-new').disabled=$('leave-inbox').disabled=leaveBusy||saving||dirty||!version;
+}
+$('leave-inbox').onclick=()=>{
+  if(!leave.actor)return status('请先在共享设置中选择姓名。','error');
+  const list=$('leave-queue');list.replaceChildren();
+  for(const [title,records] of [
+    ['待我审批',leave.items.filter(r=>leave.supervisor&&r.state==='pending'&&r.name!==leave.actor)],
+    ['我的休息',leave.items.filter(r=>r.name===leave.actor)]
+  ]){
+    if(title==='待我审批'&&!leave.supervisor)continue;
+    list.append(element('h3',title));
+    if(!records.length)list.append(element('p','暂无记录'));
+    for(const r of records.sort((a,b)=>b.first.localeCompare(a.first))){
+      const line=element('button','');
+      line.append(element('strong',r.name+' · '+leaveStates[r.state]),element('small',leaveRange(r)));
+      line.onclick=()=>{$('leave-list').close();openLeave(r)};
+      list.append(line);
+    }
+  }
+  $('leave-list').showModal();
+};
+function syncPeriod(){
+  const times=presets[lf.period.value];
+  if(times)[lf.start.value,lf.end.value]=times;
+  lf.start.readOnly=lf.end.readOnly=!!times;
+}
+lf.period.onchange=syncPeriod;
+lf.first.onchange=()=>{if(lf.last.value<lf.first.value)lf.last.value=lf.first.value};
+function openLeave(r=null){
+  if(!leave.actor)return status('请先在共享设置中选择姓名。','error');
+  if(leaveBusy||saving||dirty)return;
+  openingActor=leave.actor;
+  editingLeave=r;
+  const mine=!r||r.name===openingActor;
+  const review=!mine&&leave.supervisor&&r.state==='pending';
+  const d=today>=week&&today<=addDays(week,6)?today:week;
+  const values=r||{first:d,last:d,period:'day',start:'08:30',end:'17:30'};
+  for(const field of ['first','last','period','start','end']){
+    lf[field].value=values[field];lf[field].disabled=!mine;
+  }
+  syncPeriod();
+  $('leave-title').textContent=!r?'登记休息':mine?'修改休息':review?'审批休息':'休息详情';
+  $('leave-person').textContent=(r?.name||openingActor)+(r?' · '+leaveStates[r.state]:'');
+  $('leave-error').textContent='';
+  $('leave-hint').textContent=mine?(leave.supervisor?'主管提交后直接生效。':'提交或修改后需主管审批。')+' 多天预设每天重复，自定义时段跨日连续计算。':(r.reviewer?'审批人 · '+r.reviewer:'');
+  $('withdraw').hidden=!mine||!r;
+  $('reject').hidden=!review;
+  $('leave-submit').hidden=!mine&&!review;
+  $('leave-submit').textContent=review?'批准':leave.supervisor?'保存休息':'提交申请';
+  leaveDialog.showModal();
+}
+$('leave-new').onclick=()=>openLeave();
+$('leave-close').onclick=()=>leaveDialog.close();
+leaveDialog.oncancel=e=>{if(leaveBusy)e.preventDefault()};
+leaveDialog.onclose=()=>refresh();
+$('withdraw').onclick=()=>{if(confirm('撤销整条休息计划？'))changeLeave('cancel')};
+$('reject').onclick=()=>{if(confirm('驳回这条休息申请？'))changeLeave('reject')};
+$('leave-form').onsubmit=e=>{
+  e.preventDefault();
+  if(!editingLeave||editingLeave.name===openingActor)changeLeave(editingLeave?'edit':'create');
+  else if(!$('reject').hidden)changeLeave('approve');
+};
+async function changeLeave(action){
+  if(leaveBusy)return;
+  const payload={action,actor:openingActor,id:editingLeave?.id,revision:editingLeave?.revision};
+  if(['create','edit'].includes(action)){
+    Object.assign(payload,Object.fromEntries(new FormData($('leave-form'))));
+  }
+  leaveBusy=true;
+  const buttons=leaveDialog.querySelectorAll('button');
+  buttons.forEach(b=>b.disabled=true);
+  try{
+    for(;;){
+      const res=await scheduleRequest({method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},'/api/leave');
+      const data=await res.json();
+      if(res.status===422){
+        if(!confirm(data.error+' 仍要继续吗？'))return;
+        payload.confirmed=data.version;continue;
+      }
+      if(!res.ok)throw Error(res.status===503?'团队共享目录不可用，请检查连接。':data.error||'休息保存失败');
+      leave=data;
+      if(payload.first)week=monday(payload.first);
+      leaveDialog.close();
+      if(!dirty)status('休息计划已更新');
+      break;
+    }
+  }catch(e){$('leave-error').textContent=e.message}
+  finally{leaveBusy=false;buttons.forEach(b=>b.disabled=false);render()}
+}
+
 function findConflict(item, candidates) {
   return candidates.find(entry => entry.staff === item.staff && entry.date === item.date &&
     item.start < entry.end && entry.start < item.end);
@@ -146,7 +318,7 @@ function findConflict(item, candidates) {
 function acceptDrop(event, cell, person, date) {
   event.preventDefault();
   cell.classList.remove('drop-target');
-  if (!draggedId || saving || stale || event.dataTransfer.getData(dragType) !== draggedId) return;
+  if (!draggedId || saving || dirty || event.dataTransfer.getData(dragType) !== draggedId) return;
   const current = shifts.find(item => item.id === draggedId);
   if (!current || (current.staff === person && current.date === date)) return;
   const moved = {...current, staff:person, date};
@@ -156,50 +328,51 @@ function acceptDrop(event, cell, person, date) {
     return;
   }
   draggedId = null;
+  const warning=restWarning(moved);
+  if(warning&&!confirm('与 '+warning+' 的休息重叠，继续移动吗？'))return;
   stage(shifts.map(item => item.id === current.id ? moved : item));
   render();
 }
 
-function setDirty(value) {
-  dirty = value;
-  $('manual-save').disabled = !dirty || saving || stale;
-  $('discard').hidden = !dirty;
-  $('discard').disabled = saving;
+function syncControls(){
+  updateLeaveControls();
+  $('new').disabled=dirty;
+  $('retry-shift').hidden=$('reset-shift').hidden=!dirty||saving;
 }
 
 function stage(next) {
-  shifts = next;
-  setDirty(true);
-  status(stale ? '共享排班已更新，请放弃本次改动后重新编辑。' : '有未保存改动，请点右上角「手动保存」。', stale ? 'error' : 'dirty');
+  if(dirty)return;
+  const before=shifts.find(row=>!next.includes(row));
+  const after=next.find(row=>!shifts.includes(row));
+  if(!before&&!after)return;
+  unsavedChange={before,after,id:(before||after).id};
+  draftLeaveVersion=leave.version;
+  shifts=next;
+  dirty=true;
+  save(draftLeaveVersion);
 }
 
 async function refresh() {
-  if (refreshing || saving || draggedId || $('editor').open) return;
+  if (refreshing || dirty || saving || draggedId || $('editor').open) return;
   refreshing = true;
-  const requestedVersion = version;
+  const requestedVersion = version, requestedLeave=leave;
   try {
     const response = await scheduleRequest({cache:'no-store'});
     if (!response.ok) throw new Error();
     const data = await response.json();
-    if (saving || draggedId || version !== requestedVersion || $('editor').open) return;
+    if (dirty || saving || draggedId || version !== requestedVersion || $('editor').open) return;
+    if(leaveBusy||requestedLeave!==leave||leaveDialog.open||$('leave-list').open)return;
+    const leaveChanged=JSON.stringify(data.leave)!==JSON.stringify(leave);
+    leave=data.leave||{items:[],actor:'',supervisor:false};
     const rosterChanged = JSON.stringify(personnel) !== JSON.stringify(data.personnel);
     if (rosterChanged) updateRoster(data.personnel);
-    if (dirty) {
-      if (rosterChanged) render();
-      if (version !== data.version) {
-        stale = true;
-        setDirty(true);
-        status('共享排班已更新，请放弃本次改动后重新编辑。', 'error');
-      }
-      return;
-    }
     const changed = version !== data.version;
     version = data.version;
     shifts = data.shifts;
     if (changed || $('sync-status').dataset.state === 'error') status('已同步 · 每 30 秒自动检查');
-    if (changed || rosterChanged) render();
+    if (changed || rosterChanged || leaveChanged) render();
   } catch {
-    status('暂时无法连接共享排班，页面将自动重试。', 'error');
+    if(!dirty)status('暂时无法连接共享排班，页面将自动重试。', 'error');
   } finally {
     refreshing = false;
   }
@@ -223,6 +396,7 @@ function element(tag, value, className) {
   return node;
 }
 function render() {
+  updateLeaveControls();
   const dates = weekdays.map((_,index) => addDays(week,index));
   $('range').textContent = week.replaceAll('-','.') + ' – ' + dates[6].slice(5).replace('-','.');
   const header = document.createElement('tr');
@@ -235,9 +409,15 @@ function render() {
   const selected = $('filter').value;
   const visible = shifts.filter(item => dates.includes(item.date) && (!selected || selected === item.pi));
   $('roster').replaceChildren();
-  for (const {name:person,active} of personnel.staff.filter(entry => entry.active || shifts.some(item => item.staff === entry.name)).sort((a,b) => a.name.localeCompare(b.name,'en',{sensitivity:'base'}))) {
+  const members=personnel.staff.filter(entry=>entry.active||shifts.some(item=>item.staff===entry.name))
+    .sort((a,b)=>a.name.localeCompare(b.name,'en',{sensitivity:'base'}));
+  const rests=leave.items.filter(r=>dates.some(d=>leaveDay(r,d)));
+  for(const r of rests){
+    if(!members.some(m=>m.name===r.name))members.push({name:r.name,piOnly:true,active:false});
+  }
+  for(const {name:person,active,piOnly} of members){
     const row = document.createElement('tr');
-    const label = element('th',person + (active ? '' : '（已停用）')); label.scope = 'row'; row.append(label);
+    const label = element('th',person + (piOnly ? ' · PI' : active ? '' : '（已停用）')); label.scope = 'row'; row.append(label);
     dates.forEach((date,index) => {
       const cell = element('td','',date === today ? 'today-column' : index > 4 ? 'weekend' : '');
       const entries = visible.filter(item => item.date === date && item.staff === person)
@@ -250,7 +430,7 @@ function render() {
         button.draggable = true;
         button.title = '拖动可更换日期或实验员；点击可编辑';
         button.ondragstart = event => {
-          if (saving || stale || !version) {
+          if (saving || dirty || !version) {
             event.preventDefault();
             return;
           }
@@ -267,8 +447,9 @@ function render() {
         button.onclick = () => edit(item);
         cell.append(button);
       }
+      for(const r of rests)if(r.name===person&&leaveDay(r,date))appendLeave(cell,r,date);
       if (active) cell.ondragover = event => {
-        if (!draggedId || saving || stale) return;
+        if (!draggedId || saving || dirty) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = 'move';
         cell.classList.add('drop-target');
@@ -286,7 +467,7 @@ function render() {
 
 }
 function edit(item, person = activeNames('staff')[0], date = today >= week && today <= addDays(week,6) ? today : week) {
-  if (saving) return;
+  if (saving || dirty) return;
   if (!version) {
     refresh();
     return;
@@ -308,45 +489,76 @@ function edit(item, person = activeNames('staff')[0], date = today >= week && to
   $('error').textContent = '';
   $('editor').showModal();
 }
-async function save() {
-  if (saving || stale || !dirty) return;
-  saving = true;
-  setDirty(true);
-  status('正在保存…', 'saving');
-  try {
-    const response = await scheduleRequest({
-      method:'PUT',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({version, shifts}),
-    });
-    if (response.status === 409) {
-      stale = true;
-      status('共享排班已更新，请放弃本次改动后重新编辑。', 'error');
-      return;
+function sameShift(a,b){
+  return a===b||!!(a&&b&&['id','staff','pi','date','start','end','task'].every(k=>a[k]===b[k]));
+}
+function acceptSaved(data){
+  version=data.version;
+  shifts=data.shifts;
+  if(data.personnel)updateRoster(data.personnel);
+  if(data.leave)leave=data.leave;
+  unsavedChange=null;
+  dirty=false;
+  render();
+  status('已自动保存','ready');
+}
+async function save(confirmed){
+  if(saving||!dirty)return;
+  saving=true;
+  syncControls();
+  status('正在保存…','saving');
+  try{
+    for(let attempt=0;attempt<4;attempt++){
+      const response=await scheduleRequest({method:'PUT',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({version,shifts,confirmed})});
+      if(response.status===422){
+        const warning=await response.json();
+        if(!confirm(warning.error+' 仍要保存实验排班吗？')){
+          status('有休息冲突，改动尚未保存。','error');return;
+        }
+        confirmed=warning.version;continue;
+      }
+      if(response.status===409){
+        const latest=await scheduleRequest({cache:'no-store'});
+        if(!latest.ok)throw Error();
+        const data=await latest.json();
+        const {id,before,after}=unsavedChange;
+        const current=data.shifts.find(r=>r.id===id);
+        if(sameShift(current,after)){acceptSaved(data);return}
+        if(!sameShift(current,before)){
+          status('这条排班已被他人修改，未覆盖。请核对后载入共享版本。','error');return;
+        }
+        const others=data.shifts.filter(r=>r.id!==id);
+        if(after&&findConflict(after,others)){
+          status('他人新增了重叠排班，未保存。请载入共享版本后调整。','error');return;
+        }
+        // Only replay this one edit on top of unrelated remote changes.
+        version=data.version;
+        shifts=after?[...others,after]:others;
+        render();continue;
+      }
+      if(response.status===400){status('排班或人员信息无效，请载入共享版本后调整。','error');return}
+      if(!response.ok)throw Error();
+      acceptSaved(await response.json());return;
     }
-    if (!response.ok) throw new Error();
-    const data = await response.json();
-    version = data.version;
-    shifts = data.shifts;
-    setDirty(false);
-    status('已保存到共享盘', 'ready');
-    render();
-  } catch {
-    status('未能确认保存，可重试或放弃改动后查看共享排班。', 'error');
-  } finally {
-    saving = false;
-    setDirty(dirty);
+    status('共享排班更新频繁，请重试保存。','error');
+  }catch{
+    status('未确认保存，改动已留在本页。请检查共享盘后重试。','error');
+  }finally{
+    saving=false;syncControls();
   }
 }
-$('manual-save').onclick = save;
-$('discard').onclick = () => {
-  if (saving || !confirm('放弃当前未保存的改动？')) return;
-  shifts = [];
-  version = null;
-  stale = false;
-  setDirty(false);
-  render();
-  refresh();
+$('retry-shift').onclick=()=>save(draftLeaveVersion);
+$('reset-shift').onclick=async()=>{
+  if(saving||!dirty||!confirm('放弃本次未保存的改动，载入最新共享排班？'))return;
+  saving=true;syncControls();
+  try{
+    const res=await scheduleRequest({cache:'no-store'});
+    if(!res.ok)throw Error();
+    acceptSaved(await res.json());
+    status('已载入共享排班');
+  }catch{status('无法读取共享盘，仍保留本页改动。','error')}
+  finally{saving=false;syncControls()}
 };
 window.addEventListener('beforeunload', event => {
   if (!dirty) return;
@@ -368,6 +580,8 @@ form.onsubmit = event => {
     $('error').textContent = '与 ' + conflict.start + '–' + conflict.end + ' 的「' + conflict.task + '」重叠。';
     return;
   }
+  const warning=restWarning(item);
+  if(warning&&!confirm('与 '+warning+' 的休息重叠，继续编辑吗？'))return;
   stage([...others,item]);
   week = monday(item.date);
   if ($('filter').value && $('filter').value !== item.pi) $('filter').value = item.pi;

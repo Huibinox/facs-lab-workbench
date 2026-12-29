@@ -7,7 +7,7 @@ import uuid
 from datetime import date, datetime
 from pathlib import Path
 
-from people import ADMIN
+from people import ADMIN, is_supervisor
 from shared_storage import atomic_json, cached_json
 
 # Local first-use verification. Only the hash of the derived token ships with the app.
@@ -98,10 +98,12 @@ class TeamTasks:
 
     def notices(self, data=None):
         settings = self.settings()
-        editable = (self.people.canonical(settings.get("actor")) == ADMIN
-                    and self.admin_verified())
+        roster = self.people.snapshot()
+        actor = roster.canonical(settings.get("actor"))
+        person = next((p for p in roster.active() if p["name"] == actor), None)
+        editable = (actor == ADMIN and self.admin_verified()) or is_supervisor(person)
         if data is not None and not editable:
-            raise ValueError("只有已验证的管理员可以发布公告。")
+            raise ValueError("只有已验证的管理员或在职主管可以发布公告。")
         folder = settings.get("folder")
         if not folder or not Path(folder).is_dir():
             raise ValueError("请先连接团队共享文件夹。")

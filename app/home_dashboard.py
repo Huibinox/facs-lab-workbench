@@ -26,7 +26,17 @@ def dashboard(hub):
         return monday.isoformat() <= row['date'] < end.isoformat()
 
     def samples():
-        count, rows, sa = hub.sample_dashboard.upcoming()
+        try:
+            summary = hub.sample_dashboard.upcoming()
+            if len(summary) != 3:
+                return [None, '样本模块版本不匹配，请覆盖完整 app 后重启。', []]
+            count, rows, sa = summary
+        except OSError:
+            return [None, '无法读取样本目录，请检查共享盘连接和权限。', []]
+        except ValueError as exc:
+            return [None, str(exc) if str(exc).startswith('请在共享设置') else '样本数据读取失败，请查看样本清单。', []]
+        except (KeyError, TypeError, AttributeError):
+            return [None, '请检查样本数据和 Samples 模块版本。', []]
         return [count, '条待上机 · 未来 24h 到期',
                 [[sample_project_label(r), r['due'][5:16]] for r in rows], sa]
 

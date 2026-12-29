@@ -212,6 +212,7 @@ def run_window(chrome, hub, samples, schedule):
     hub.schedule_store = schedule.store
     hub.sample_dashboard = samples.dashboard
     hub.tasks = TeamTasks(schedule)
+    schedule.store.current_actor = lambda: hub.tasks.settings().get("actor", "")
     hub.people = PeopleStore(schedule.store)
     hub.inventory = Inventory(hub.tasks)
     hub.workload = Workload(hub.tasks)

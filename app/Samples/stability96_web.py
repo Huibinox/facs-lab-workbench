@@ -107,8 +107,10 @@ class Dashboard:
 
     def connected(self):
         settings = self.settings()
-        if not settings.get("shared") or not settings.get("actor"):
-            raise ValueError("请先设置姓名和共享文件夹。")
+        if not settings.get("shared"):
+            raise ValueError("请在共享设置中连接样本目录。")
+        if not settings.get("actor"):
+            raise ValueError("请在共享设置中保存姓名。")
         return SharedStore(settings["shared"]), settings["actor"]
 
     def current_samples(self):

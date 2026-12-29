@@ -13,6 +13,7 @@ APP_ROOT = ROOT.parent
 if str(APP_ROOT) not in sys.path:
     sys.path.insert(0, str(APP_ROOT))
 from people import PeopleStore
+from time_off import LeaveBook, Overlap, conflicts
 from shared_storage import atomic_json, file_lock
 
 KEYS = {"id", "staff", "pi", "date", "start", "end", "task"}
@@ -55,6 +56,8 @@ class Store:
         self.data_path = self.directory / "schedule.json"
         self.lock_path = self.directory / "schedule.lock"
         self.people = PeopleStore(self)
+        self.current_actor = lambda: ""
+        self.leave = LeaveBook(self)
 
     @contextmanager
     def locked(self):
@@ -79,7 +82,7 @@ class Store:
             pi=roster.canonical(row["pi"], "PI", True)) for row in state["shifts"]]
         return state
 
-    def save(self, expected, shifts):
+    def save(self, expected, shifts, confirmed=None):
         with self.locked():
             current = self.read()
             if current["version"] != expected:
@@ -90,6 +93,7 @@ class Store:
             active = {"staff": {p["name"] for p in roster.active("Analyst")},
                       "pi": {p["name"] for p in roster.active("PI")}}
             previous = {row["id"]: row for row in current["shifts"]}
+            leave = self.leave.read()
             normalized = []
             for source in shifts:
                 row = dict(source)
@@ -100,6 +104,10 @@ class Store:
                     old_name = roster.canonical(old.get(role, ""), "Analyst" if role == "staff" else "PI")
                     if row[role] != old_name and row[role] not in active[role]:
                         raise ValueError("Personnel is inactive")
+                if old != row and confirmed != leave["version"]:
+                    for rest in leave["items"]:
+                        if conflicts(rest, row):
+                            raise Overlap(f'{rest["name"]} 在 {row["date"]} 有休息，与「{row["task"]}」重叠。', leave["version"])
                 normalized.append(row)
             state = {"version": uuid.uuid4().hex, "shifts": normalized}
             atomic_json(self.data_path, state)
@@ -132,7 +140,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 # Schedule writers publish with atomic replacement, so display reads need no write lock.
                 state = dict(self.server.store.read(), personnel=self.server.store.personnel())
-                return self.send_json(200, state)
+                book = self.server.store.leave
+                return self.send_json(200, dict(state, leave=book.visible(book.read())))
             except (OSError, ValueError) as error:
                 self.log_error("Shared data unavailable: %s", error)
                 return self.send_json(503, {"error": "share_unavailable"})
@@ -142,17 +151,23 @@ class Handler(BaseHTTPRequestHandler):
         origin = f"http://127.0.0.1:{self.server.server_port}"
         if not self.local_request() or self.headers.get("Origin") != origin:
             return self.send_json(403, {"error": "origin"})
-        if self.path != "/api/schedule":
+        if self.path not in ("/api/schedule", "/api/leave"):
             return self.send_json(404, {"error": "not_found"})
         try:
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= MAX_BODY or self.headers.get_content_type() != "application/json":
                 raise ValueError("Invalid request")
             data = json.loads(self.rfile.read(size))
+            if self.path == "/api/leave" and isinstance(data, dict):
+                return self.send_json(200, self.server.store.leave.change(data))
             if not isinstance(data, dict) or not isinstance(data.get("version"), str) or not isinstance(data.get("shifts"), list):
                 raise ValueError("Invalid schedule")
-            state = self.server.store.save(data["version"], data["shifts"])
-        except (ValueError, UnicodeError):
+            state = self.server.store.save(data["version"], data["shifts"], data.get("confirmed"))
+        except Overlap as error:
+            return self.send_json(422, {"error": str(error), "version": error.version})
+        except ValueError as error:
+            if self.path == "/api/leave":
+                return self.send_json(400, {"error": str(error)})
             return self.send_json(400, {"error": "invalid_schedule_or_personnel"})
         except OSError as error:
             self.log_error("Shared data unavailable: %s", error)
