@@ -146,7 +146,12 @@ class SharedStore:
         # so files already read are kept in memory: each refresh lists the folder once and
         # reads only the new files instead of re-reading every record over the network.
         if not self.root.is_dir(): raise OSError('共享文件夹不可访问')
-        if not self.events.exists(): return []
+        from Samples.archive import pointer,base,combine
+        info=pointer(self)
+        prefix=[base(self,info['key'])] if info else []
+        if not self.events.exists():
+            if info:raise OSError('近期操作记录目录不可访问')
+            return []
         with _EVENT_CACHE_LOCK:
             cache = _EVENT_CACHE.setdefault(os.path.normcase(str(self.events.resolve())), {})
             with os.scandir(self.events) as entries:
@@ -161,11 +166,12 @@ class SharedStore:
             for name in cache.keys() - names:
                 del cache[name]
             values = list(cache.values())
-        return sorted(values, key=lambda e: (e['seq'], e['id']))
+        if pointer(self)!=info:raise OSError('快照已更新，请重试')
+        return combine(prefix+values)
 
     def append_locked(self, events, kind, payload, actor, event_id=None):
         event_id = event_id or uuid.uuid4().hex
-        if any(e['id'] == event_id for e in events): return None
+        if any(e['id']==event_id or (e['kind']=='snapshot' and event_id in e['payload']['ids']) for e in events): return None
         event = dict(id=event_id, seq=max((e['seq'] for e in events), default=0) + 1,
                      kind=kind, payload=payload, actor=actor, at=datetime.now().strftime(STAMP), machine=socket.gethostname())
         atomic_json(self.events / (event_id + '.json'), event)
@@ -177,6 +183,9 @@ class SharedStore:
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         event_id = 'excel-' + digest
         if (self.events / (event_id + '.json')).exists(): return None
+        from Samples.archive import pointer,base
+        info=pointer(self)
+        if info and event_id in base(self,info['key'])['payload']['ids']:return None
         records, errors = read_excel(path)
         after = path.stat()
         if before.st_size != after.st_size or before.st_mtime_ns != after.st_mtime_ns:
@@ -204,7 +213,11 @@ def replay(events, samples=None, reports=None):
     if reports is None: reports = []
     for event in events:
         kind, p = event['kind'], event['payload']
-        if kind == 'import':
+        if kind == 'snapshot':
+            import copy
+            samples=copy.deepcopy(p['state'])
+            reports=list(p['reports'])
+        elif kind == 'import':
             reports.extend(f"{p['file']}：{s}" for s in p.get('errors', []))
             for row in p['rows']:
                 bas = row['bas']

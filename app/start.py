@@ -63,7 +63,11 @@ def start():
     timer = threading.Timer(120, backup, args=(path,))
     timer.daemon = True
     timer.start()
-    return workbench.main()
+    result=workbench.main()
+    signal=os.environ.get('FACS_CLOSED_SIGNAL')
+    if signal and result==0:
+        print(signal,file=sys.stderr,flush=True)
+    return result
 if __name__=='__main__':
     try:sys.exit(start())
     except Exception:

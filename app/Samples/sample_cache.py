@@ -9,6 +9,7 @@ import time
 from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from Samples.archive import pointer,base,combine,MARK
 from Samples.stability96 import STAMP, deadline, replay
 
 
@@ -80,10 +81,11 @@ class SampleCache:
 
     def manifest(self):
         self.store.root.stat()
+        info=pointer(self.store)
         try:
             it = os.scandir(self.store.events)
         except FileNotFoundError:
-            if self.index:
+            if self.index or info:
                 raise OSError('共享操作记录目录缺失')
             return {}
         result = {}
@@ -92,6 +94,11 @@ class SampleCache:
                 if entry.name.lower().endswith('.json') and entry.is_file():
                     stat = entry.stat()
                     result[entry.name] = [stat.st_size, stat.st_mtime_ns]
+        if pointer(self.store)!=info:raise OSError('快照切换中，请稍后重试')
+        if info:
+            if not (self.store.root/'样本状态快照'/(info['key']+'.json')).is_file():
+                raise OSError('归档快照不可访问，暂时只读')
+            result[MARK]=info['key']
         return result
 
     def sync(self, generation):
@@ -105,10 +112,11 @@ class SampleCache:
             else:
                 # An append can be replayed on the old state. A restore or replacement
                 # requires a full replay, including the effects of removed records.
-                incremental = all(files.get(name) == sig for name, sig in self.index.items())
+                incremental = files.get(MARK)==self.index.get(MARK) and all(files.get(name) == sig for name, sig in self.index.items())
                 names = sorted(files.keys() - self.index.keys()) if incremental else sorted(files)
                 events = []
                 def read_one(name):
+                    if name==MARK:return base(self.store,files[MARK])
                     e = json.loads((self.store.events / name).read_text(encoding='utf8'))
                     if not isinstance(e.get('seq'), int) or e.get('kind') not in ('import','complete','undo','edit'):
                         raise ValueError('操作记录格式错误')
@@ -124,6 +132,8 @@ class SampleCache:
                     incremental = False
                     if self.manifest() != files:
                         raise OSError('共享记录正在变化，稍后重试')
+                if not incremental:
+                    events=combine(events)
                 if incremental:
                     state = self.state.copy()
                     touched = set()

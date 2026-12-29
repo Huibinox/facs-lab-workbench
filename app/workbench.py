@@ -20,7 +20,7 @@ from extra_tools import Assay, PdfQueue, pdf
 from team_tasks import TeamTasks
 from inventory import Inventory
 from workload import Workload
-from people import PeopleStore
+from people import PeopleStore, ADMIN
 from workbench_settings import WorkbenchSettings
 from home_dashboard import dashboard
 from data_root import apply_root
@@ -70,6 +70,12 @@ class Hub(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 return self.wfile.write(body)
+            if self.path=="/api/archive/enable":
+                if self.server.tasks.settings().get('actor')!=ADMIN or not self.server.tasks.admin_verified():
+                    raise ValueError('仅管理员可以启用归档')
+                if data.get('confirmed') is not True:raise ValueError('请确认全组升级完成')
+                self.server.archive.start(True)
+                return self.send_json(200,{'status':self.server.archive.status})
             actions = {
                 "/api/workbench/settings":self.server.settings.save,
                 "/api/theme":self.server.settings.save_theme,
@@ -135,6 +141,9 @@ class Hub(BaseHTTPRequestHandler):
                 return self.send_json(200, readers[self.path]())
             except Exception as error:
                 return self.send_json(503, {"error":str(error)})
+        if self.path=="/api/archive":
+            return self.send_json(200,dict(status=self.server.archive.status,busy=self.server.archive.busy.locked(),
+                admin=self.server.tasks.settings().get('actor')==ADMIN and self.server.tasks.admin_verified()))
         if self.path=="/api/system":
             import openpyxl
             basic=self.server.settings.listing()
@@ -228,20 +237,27 @@ def run_window(chrome, hub, samples, schedule):
     hub.inventory = Inventory(hub.tasks)
     hub.workload = Workload(hub.tasks)
     hub.assay = Assay()
+    from Samples.archive import Maintenance
+    hub.archive=Maintenance(Path(json.loads(SETTINGS.read_text(encoding='utf8'))['data_root']))
+    hub.archive.start()
+    def maintenance():
+        import time
+        while True:
+            time.sleep(3600)
+            hub.archive.start()
+    threading.Thread(target=maintenance,daemon=True).start()
     hub.pdf = SumatraQueue()
     hub.settings = WorkbenchSettings(hub, samples, schedule, SETTINGS)
     services = (hub, samples, schedule)
-    threads = [threading.Thread(target=service.serve_forever, daemon=True) for service in services]
+    threads = [threading.Thread(target=service.serve_forever, args=(0.1,), daemon=True) for service in services]
     for thread in threads:
         thread.start()
     try:
-        with tempfile.TemporaryDirectory(prefix="facs-lab-window-", ignore_cleanup_errors=True) as profile:
-            return subprocess.run([
-                str(chrome), f"--app=http://127.0.0.1:{hub.server_port}/",
-                *window_geometry(),
-                f"--user-data-dir={profile}", "--no-first-run",
-                "--no-default-browser-check", "--disable-background-mode",
-            ], check=False).returncode
+        import window_session
+        return window_session.run([
+            str(chrome), f"--app=http://127.0.0.1:{hub.server_port}/",
+            *window_geometry(), "--no-first-run","--no-default-browser-check","--disable-background-mode",
+        ])
     finally:
         hub.pdf.stop.set()
         for service in services:

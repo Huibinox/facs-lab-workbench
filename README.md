@@ -1,10 +1,12 @@
-# FACS Lab Workbench V6.0.1.1
+# FACS Lab Workbench V6.0.2.0
 
-[下载更新包](https://github.com/Huibinox/facs-lab-workbench/releases/download/v6.0.1.1/FACS-Lab-Workbench-6.0.1.1-Update.zip) · [下载完整版](https://github.com/Huibinox/facs-lab-workbench/releases/download/v6.0.1.1/FACS-Lab-Workbench-6.0.1.1-Full.zip) · [安装说明](https://github.com/Huibinox/facs-lab-workbench/blob/v6.0.1.1/INSTALL.md)
+[下载完整版](https://github.com/Huibinox/facs-lab-workbench/releases/download/v6.0.2.0/FACS-Lab-Workbench-6.0.2.0-Full.zip) · [下载更新包](https://github.com/Huibinox/facs-lab-workbench/releases/download/v6.0.2.0/FACS-Lab-Workbench-6.0.2.0-Update.zip) · [安装说明](https://github.com/Huibinox/facs-lab-workbench/blob/v6.0.2.0/INSTALL.md)
 
-首页和样本管理共用本机 SQLite 缓存。初次加载建立缓存，重启后先显示上次同步结果，核对期间只读。Excel 在后台扫描，每日备份延迟两分钟启动。
+首页新增逐人排班状态、SA 可用工时、负荷与缺口。新版启动器支持唤回已有窗口及等待关窗后重新启动。
 
-已有 V6.0.1.0 正式版的管理员将更新包解压到共享盘 01-Install，保留 FACS-Setup.exe 和内部 Workbench.zip 压缩格式，最后替换 release.txt。成员重新启动桌面工作台并确认更新。首次安装、V5.5 和体验版用户请下载完整版。
+**本次推荐完整版。** 将完整版解压至共享盘 01-Install，每台电脑关闭工作台后运行一次新版 FACS-Setup.exe。更新包仅更新应用，无法替换旧启动器。
+
+**样本月度归档默认关闭。** 全组升级至兼容版本并完整备份 Samples 后，管理员可在系统设置中启用。旧版本无法读取归档后的历史样本。
 
 ## 历史版本（以下安装步骤仅适用于旧版）
 

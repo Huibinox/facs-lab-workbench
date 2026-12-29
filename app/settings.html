@@ -3,11 +3,28 @@
 <header><div class="page-heading"><h1>系统设置</h1><div class="actions"><button id="info">系统诊断</button><button id="about">关于与更新日志</button></div></div></header>
 <main class="wrap"><div id="stats" class="grid">
 <section><h2>本机环境</h2><dl id="facts"></dl><button onclick="load()">重新检测</button></section>
-<section><h2>共享数据</h2><p>工作台在本机运行。请核对左侧的数据路径。切换人员请点击左下角姓名。</p><p>今日团队状态按已批准的休息和实验安排推算，不代表打卡记录。点击人数查看名单。</p><p id="state"></p></section></div>
+<section><h2>共享数据</h2><p>工作台在本机运行。请核对左侧的数据路径。切换人员请点击左下角姓名。</p><p>今日团队状态按已批准的休息和实验安排推算，不代表打卡记录。</p><h2>样本月度归档</h2><p id="archive-status">正在检查…</p><button hidden id="enable-archive">启用月度归档</button><p>仅在全组已升级到 6.0.2.0 或更高版本，且完整备份 Samples 后启用。旧版无法读取归档后的历史样本。当前月记录仍保留在原操作记录目录。</p><p id="state"></p></section></div>
 <iframe hidden id="history" title="关于与更新日志" src="/about"></iframe></main>
 <script>
 const q=id=>document.getElementById(id);
+let poll;
+async function archive(){
+ clearTimeout(poll);
+ try{
+  const d=await (await fetch('/api/archive')).json();
+  q('archive-status').textContent=d.status;
+  q('enable-archive').hidden=!d.admin||d.busy||d.status.includes('已归档');
+  if(d.busy)poll=setTimeout(archive,2000)
+ }catch{q('archive-status').textContent='无法检查归档状态'}
+}
+q('enable-archive').onclick=async()=>{
+ if(!confirm('已完整备份 Samples 并确认全组升级到 6.0.2.0 或以上？启用后将按月移动历史记录，旧版无法继续使用。'))return;
+ const r=await fetch('/api/archive/enable',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmed:true})});
+ if(!r.ok){q('archive-status').textContent=(await r.json()).error;return}
+ archive()
+};
 async function load(){
+ archive();
  try{const r=await fetch('/api/system');const d=await r.json();q('facts').replaceChildren();
  for(const [label,value] of Object.entries({'版本':d.version,'当前人员':d.actor||'未选择','Python':d.python,'openpyxl':d.excel,'浏览器':d.browser,'安装位置':d.root,'共享数据':d.data,'最近备份':d.backup})){
   for(const [tag,txt] of [['dt',label],['dd',value]]){const el=document.createElement(tag);el.textContent=txt;q('facts').append(el)}

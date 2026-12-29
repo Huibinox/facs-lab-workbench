@@ -71,30 +71,46 @@ body{margin:0}.home{max-width:1360px;margin:auto;padding:28px}header{display:fle
  .tile header button,.tile header button:active{transform:none;transition:none}
 }
 
-.home-tools{display:grid;grid-template-columns:minmax(0,7fr) minmax(235px,3fr);gap:16px;margin-top:20px;align-items:stretch}
-@media(max-width:800px){.home-tools{grid-template-columns:minmax(0,1fr)}}
-.home-tools > section{min-width:0}
-.sa-card{display:flex;flex-direction:column}.sa-fields{display:grid;gap:8px}.sa-footer{margin-top:auto;padding-top:12px}
-.sa-fields label{display:grid;gap:4px;font-size:12px;min-width:0}
-.sa-fields input{width:100%;box-sizing:border-box;font:inherit;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 30%,transparent);border-radius:6px;padding:7px 8px}
-.sa-result{display:block;min-height:2rem;margin-top:8px;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
-.sa-note{font-size:12px;margin:4px 0 0}
-.flow-lookup{padding:12px 16px;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:12px}
-.flow-lookup h2{font-size:16px;margin:0 12px 7px 0}
-.flow-axis{position:relative;margin:7px 12px 0;height:43px;border-bottom:1px solid color-mix(in srgb,currentColor 30%,transparent)}
-.flow-tick{position:absolute;bottom:0;transform:translateX(-50%);font-size:11px;padding-bottom:5px}
-.flow-band{position:absolute;height:8px;border-radius:3px;background:var(--band-color);cursor:help}
-.flow-links{display:flex;gap:8px;margin-left:auto;align-items:center;font-size:12px}.flow-links a{color:inherit}
-.flow-controls{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
-.flow-controls label{display:grid;gap:4px;font-size:12px}
-.flow-controls label:last-child{flex:1;min-width:min(15rem,100%)}
-.flow-controls input,.flow-controls select{font:inherit;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 30%,transparent);border-radius:6px;padding:7px 10px}
-.flow-lookup table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
-.flow-lookup th,.flow-lookup td{text-align:left;padding:5px 8px;border-bottom:1px solid color-mix(in srgb,currentColor 15%,transparent)}
-.flow-table-wrap{overflow-x:auto}.flow-presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}.flow-lookup td{vertical-align:top}.flow-lookup td div+div{margin-top:4px}
-.flow-note,.flow-status{font-size:12px;margin:8px 0 0}
-.flow-note a{color:inherit;text-decoration:underline}
 
+.home-tools{
+ --paper:#fffdfa;--line:#eae4dd;--muted:#776e78;--accent:#77588b;--rail:#a590b2;--extra:#c07154;--green:#247665;--neutral:#b1a7ad;--ink:#302a34;
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:20px;
+ font-variant-numeric:tabular-nums;font-family:"Segoe UI","Microsoft YaHei UI",sans-serif
+}
+[data-theme="black-gold"] .home-tools{
+ --paper:#1d1d1e;--line:#393632;--muted:#bbb4a7;--accent:#d3ba87;--rail:#c1a56f;--extra:#e19373;--green:#88c7ad;--neutral:#857f75;--ink:#f0ede5
+}
+.home-tools .panel-unit{min-width:0;box-sizing:border-box;padding:15px 20px 16px;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink)}
+.home-tools header{display:flex;align-items:center;justify-content:space-between;min-height:29px}
+.home-tools h2{font-size:16px;font-weight:600;margin:0}
+html[data-module="home"] .home-tools header button{background:transparent;border:0;color:var(--accent);font-size:13px;min-height:28px;cursor:pointer;padding:2px 0 2px 10px;box-shadow:none}
+.home-tools header button:hover{text-decoration:underline}
+.triplet{display:grid;grid-template-columns:repeat(3,1fr);margin:12px 0 7px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.triplet div+div{border-left:1px solid var(--line);padding-left:22px}
+.triplet b{display:block;font-size:28px;line-height:1.1;font-weight:600;letter-spacing:-.7px;margin-bottom:4px}
+.triplet small,.crew span:last-child,#sa-note{font-size:12px;color:var(--muted)}
+#team .triplet div:last-child b{color:var(--green)}
+.crew{display:grid;grid-template-columns:minmax(0,1fr) 26% 25%;align-items:center;gap:6px;font-size:13px;min-height:26px}
+.crew span:first-child{overflow-wrap:anywhere;font-weight:500}
+.crew span:first-child:before{content:"";display:inline-block;margin:0 10px 2px 0;width:7px;height:7px;border-radius:50%;background:var(--rail)}
+.crew span:last-child{text-align:right}
+.crew.free span:nth-child(2){color:var(--green)}
+.crew.free span:first-child:before{background:var(--green)}
+.crew.working span:nth-child(2){color:var(--accent)}
+.crew.off{color:var(--muted)}
+.crew.off span:first-child:before{background:transparent;border:1px solid var(--neutral);box-sizing:border-box}
+#sa-note{line-height:1.5;margin:7px 0 0}
+.sa-line,.load-row{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:14px 0;font-size:14px}
+.sa-line b{font-size:19px;font-weight:600}
+.load-rail{flex:1;height:7px;position:relative;background:var(--line);border-radius:6px;overflow:hidden}
+#sa-fill{display:block;height:100%;background:var(--rail);border-radius:6px}
+#sa-gap-line{border-top:1px solid var(--line);padding-top:12px;margin-bottom:4px}
+.over #sa-fill{background:linear-gradient(90deg,var(--rail) 0 calc(var(--split) - 1px),var(--paper) calc(var(--split) - 1px) calc(var(--split) + 1px),var(--extra) calc(var(--split) + 1px))}
+.over #sa-percent,.over #sa-gap{color:var(--extra)}
+#parameters{width:min(400px,90vw)}
+#parameters label{display:grid;gap:6px;margin:14px 0}
+#parameters input{width:100%;padding:8px}
+@media(max-width:790px){.home-tools{grid-template-columns:1fr}}
 #bulletin{display:flex;align-items:center;gap:10px;padding:4px 12px;margin:0 0 16px;border:1px solid color-mix(in srgb,currentColor 16%,transparent);background:color-mix(in srgb,currentColor 4%,transparent);border-radius:10px;font-size:13px}
 #bulletin b{white-space:nowrap;border-right:1px solid color-mix(in srgb,currentColor 22%,transparent);padding-right:12px}
 #bulletin button{background:transparent;color:inherit;border:0;min-height:28px;padding:2px 6px;font:inherit;cursor:pointer}
@@ -107,13 +123,6 @@ body{margin:0}.home{max-width:1360px;margin:auto;padding:28px}header{display:fle
 #notice-dialog{width:min(540px,92vw)}
 #draft{display:block;width:100%;resize:vertical;font:inherit;line-height:1.8;padding:10px;margin-top:12px}
 #notice-error:empty{display:none}
-#team .totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-#team details{background:color-mix(in srgb,currentColor 5%,transparent);padding:9px 12px;border-radius:9px}
-#team summary{cursor:pointer;list-style:none;font-size:13px}
-#team strong{display:block;font-size:22px;margin-top:4px}
-#team details:last-child{background:color-mix(in srgb,#42ae8b 18%,transparent)}
-#team small{display:block;margin-top:6px;opacity:.8}
-@media(max-width:1000px){#team .totals{grid-template-columns:1fr 1fr}}
 </style><div class="home"><header><div><h1>首页</h1><p id="date"></p></div></header><section id="bulletin" aria-label="实验室公告" hidden>
  <b>公告</b>
  <button id="message" aria-expanded="false" title="点击展开或收起"><span></span></button>
@@ -128,20 +137,19 @@ body{margin:0}.home{max-width:1360px;margin:auto;padding:28px}header{display:fle
  <div class="actions"><button id="discard">取消</button><button id="publish" class="primary">发布</button></div>
 </dialog><p id="feedback" role="alert"></p><div class="cards" id="cards"></div>
 <div class="home-tools">
-<section class="flow-lookup"><h2>今日团队状态</h2><div id="team"></div></section>
-<section class="flow-lookup sa-card" aria-labelledby="sa-title">
- <h2 id="sa-title">SA 工时预估</h2>
- <div class="sa-fields">
-  <span class="sa-note" id="sa-count">正在读取待上机样本…</span>
-  <label>参与人数<input id="sa-staff" type="number" min="1" step="1" value="1" inputmode="numeric"></label>
- </div>
- <div class="sa-footer">
-  <small>预计用时 · 每人每天 2 项</small>
-  <output id="sa-result" class="sa-result" for="sa-staff" aria-live="polite">—</output>
-  <p class="sa-note" id="sa-note"></p>
- </div>
-</section>
-</div>
+<section class="panel-unit"><header><h2>今日团队状态</h2><button id="view-plan">查看排班 →</button></header><div id="team">正在读取…</div></section>
+<section class="panel-unit" id="sa"><header><h2>SA 工作量预估</h2><button id="adjust">调整参数</button></header>
+<div class="triplet"><div><b id="sa-count">—</b><small>待上机样本</small></div><div><b id="sa-projects">—</b><small>待处理项目</small></div><div><b id="sa-result">—</b><small>预计总工时</small></div></div>
+<div class="sa-line"><span>今日剩余可用工时</span><b id="sa-hours">—</b></div>
+<div class="load-row"><div class="load-rail"><i id="sa-fill"></i></div><b id="sa-percent">—</b></div>
+<div class="sa-line" id="sa-gap-line"><span id="gap-title">预计缺口</span><b id="sa-gap">—</b></div>
+<p id="sa-note"></p></section></div>
+<dialog id="parameters"><form id="sa-form"><h2>调整 SA 参数</h2>
+<label>每项目人时<input id="rate" required type="number" min="0.1" step="0.1" value="4"></label>
+<label>参与人数上限（留空使用全部在职实验员）<input id="limit-people" type="number" min="1" step="1"></label>
+<label>手动指定今日可用人时（留空按排班计算）<input id="manual-hours" type="number" min="0" step="0.1"></label>
+<p>按 08:30–12:00、13:00–17:30 的剩余时间计算，扣除实验及已批休息。限制人数时优先选空档最多的人。调整仅本次页面有效。</p>
+<div class="actions"><button type="reset">恢复默认</button><button type="button" id="cancel-sa">取消</button><button class="primary">应用</button></div></form></dialog>
 </div><script>
 const names={samples:'24h 样本速览',schedule:'我的本周安排',tasks:'我的待办',inventory:'我的试剂盒子',workload:'我的工作量'};
 function node(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
@@ -149,12 +157,18 @@ function node(tag,text,cls){const e=document.createElement(tag);e.textContent=te
 function cardBody(id,value,label,items,data){
  const box=node('div','','items');
  if(id==='team' && value!==null){
-  const grid=node('div','','totals');
-  for(const [title,names] of items){
-   const d=node('details',''),s=node('summary',title);
-   s.append(node('strong',names.length+' 人'));d.append(s,node('small',names.join('、')||'无'));grid.append(d)
+  box.className='roster-view';
+  const grid=node('div','','triplet');
+  for(const [title,i] of [['在职人员',0],['当前在岗',3],['当前可安排',5]]){
+   const cell=node('div','');cell.append(node('b',items[i][1].length),node('small',title));grid.append(cell)
   }
-  box.append(grid,node('small',label+' · 按排班推算，仅计已批准休息 · 点击查看名单'));return box
+  box.append(grid);
+  for(const [name,state,end] of data.cards.team[4]){
+   const line=node('div','','crew '+(state==='可安排'?'free':state==='实验中'?'working':'off'));
+   for(const text of [name,state,end])line.append(node('span',text));box.append(line)
+  }
+  box.title=label+' 按排班推算 · 全天休息 '+items[1][1].length+' · 下午休息 '+items[2][1].length+' · 实验中 '+items[4][1].length;
+  return box
  }
  if(value===null){box.append(node('p',label));return box}
  if(id==='schedule'){
@@ -297,31 +311,43 @@ async function loadOne(id){
 function load(){refreshNotices();Object.keys(bodies).forEach(loadOne)}
 window.addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin)return;if(e.data?.type==='panel-visibility'){visible=e.data.visible;if(visible)load()}});
 setInterval(()=>{if(visible&&!document.hidden)load()},30000);
-const staff=document.querySelector('#sa-staff');
-let saData,saError,capacity,sampleRetry;
+const field=id=>document.getElementById(id);
+let saData,saError,capacity,sampleRetry,rate=4,limit=null,manual=null,manualDate='';
+field('view-plan').onclick=()=>parent.postMessage({type:'home-open',panel:'schedule'},location.origin);
+field('adjust').onclick=()=>{
+ field('rate').value=rate;field('limit-people').value=limit??'';field('manual-hours').value=manual??'';field('parameters').showModal()
+};
+field('cancel-sa').onclick=()=>field('parameters').close();
+field('sa-form').onsubmit=e=>{
+ e.preventDefault();rate=+field('rate').value;limit=+field('limit-people').value||null;
+ manual=field('manual-hours').value===''?null:+field('manual-hours').value;manualDate=new Date().toDateString();
+ field('parameters').close();updateSa(saData,saError)
+};
 function updateSa(data,error){
- saError=error;
- saData=data;
- const count=document.querySelector('#sa-count'), result=document.querySelector('#sa-result'), note=document.querySelector('#sa-note');
- result.textContent='—';
- note.textContent='';
- if(!data){count.textContent=error||'首页连接失败，请重新打开工作台。';return}
- const {samples,projects,unidentified}=data;
- count.textContent='待上机 '+samples+' 条 · '+projects+' 个项目'+(data.sync&&!data.sync.online?' · 缓存 '+data.sync.synced:'');
- const people=staff.valueAsNumber;
- if(!Number.isSafeInteger(people)||people<1){note.textContent='请输入正整数人数';return}
- const hours=projects*4;
- const minutes=Math.ceil(hours*60/people);
- result.textContent=unidentified&&!projects?'待补项目号':minutes%60?
-   (minutes>=60?Math.floor(minutes/60)+' 小时 ':'')+minutes%60+' 分':minutes/60+' 小时';
- note.textContent='共 '+hours+' 人时 · 8 小时/天'+(unidentified?' · '+unidentified+' 条缺项目号未计入':'');
- if(capacity){
-  const free=capacity.slice(0,people).reduce((a,b)=>a+b,0);
-  note.textContent+=' · 今日剩余空档最多 '+(free/60).toFixed(1)+' 人时';
-  note.title='取空档最多的在职实验员，按 08:30–12:00、13:00–17:30 扣除实验和已批休息。已排项目仍计入待上机需求。'
- }
+ saData=data;saError=error;
+ if(manualDate!==new Date().toDateString())manual=null;
+ const hours=data?data.projects*rate:null;
+ const free=manual??(capacity?capacity.slice(0,limit??capacity.length).reduce((a,b)=>a+b,0)/60:null);
+ const fmt=n=>Number(n.toFixed(2));
+ const gap=hours===null||free===null?null:hours-free;
+ const pct=gap===null?null:free>0?Math.round(hours/free*100):hours?null:0;
+ field('sa-count').textContent=data?.samples??'—';
+ field('sa-projects').textContent=data?.projects??'—';
+ field('sa-result').textContent=hours===null?'—':fmt(hours)+' h';
+ field('sa-hours').textContent=free===null?'—':fmt(free)+' h';
+ field('sa-percent').textContent=pct===null?(gap>0?'无空档':'—'):pct+'%';
+ field('sa-fill').style.width=Math.min(100,pct??(gap>0?100:0))+'%';
+ field('sa-fill').style.setProperty('--split',(hours?Math.min(100,free/hours*100):100)+'%');
+ field('sa-fill').parentElement.title='可用工时占需求的比例，末端暖色表示缺口';
+ field('sa').classList.toggle('over',gap>0);
+ field('gap-title').textContent=gap<0?'预计富余':'预计缺口';
+ field('sa-gap').textContent=gap===null?'—':fmt(Math.abs(gap))+' 人时';
+ const info=[rate+' 人时/项目',manual!==null?'手动设定空档':free===null?'排班数据暂不可用':limit?'最多 '+limit+' 人':'按全组排班计算'];
+ if(data?.unidentified)info.push(data.unidentified+' 条缺项目号未计工时');
+ if(!data)info.push(error||'正在读取样本');
+ else if(data.sync&&!data.sync.online)info.push('缓存 '+data.sync.synced);
+ field('sa-note').textContent=info.join(' · ');
 }
-staff.addEventListener('input',()=>updateSa(saData,saError));
 load();
 setInterval(()=>{if(visible&&!document.hidden)loadOne('samples')},10000);
 </script></html>

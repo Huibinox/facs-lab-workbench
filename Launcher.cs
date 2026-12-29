@@ -81,12 +81,31 @@ class Launcher {
  }
  static void Run(string python,string wd,bool check){
   var pi=Info(python,"-B start.py"+(check?" --check":""),wd);
+  string closed="FACS-CLOSED-"+Guid.NewGuid().ToString("N");
+  if(!check)pi.EnvironmentVariables["FACS_CLOSED_SIGNAL"]=closed;
   using(var p=Process.Start(pi)){
    string last=""; string line;
-   while((line=p.StandardError.ReadLine())!=null){last+=line+"\n";if(last.Length>3000)last=last.Substring(last.Length-2400);}
+   while((line=p.StandardError.ReadLine())!=null){if(!check&&line==closed)return;last+=line+"\n";if(last.Length>3000)last=last.Substring(last.Length-2400);}
    p.WaitForExit();
    if(p.ExitCode!=0)throw new Exception((last.Contains("openpyxl")?"请先在此 Python 环境安装 openpyxl。\n":"")+"Python 路径："+python+"\n"+last);
   }
+ }
+ [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint pid);
+ [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+ [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr window,int cmd);
+ [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+ static bool FocusExisting(){
+  try{
+   string[] fields=Read(Path.Combine(root,"workbench-window.txt")).Split(' ');
+   IntPtr window=new IntPtr(long.Parse(fields[1]));
+   uint owner;
+   if(GetWindowThreadProcessId(window,out owner)==0||owner!=uint.Parse(fields[0]))return false;
+   using(var p=Process.GetProcessById((int)owner)){
+    if(p.ProcessName!="chrome" && p.ProcessName!="msedge")return false;
+   }
+   if(IsIconic(window))ShowWindowAsync(window,9);
+   return SetForegroundWindow(window);
+  }catch{return false;}
  }
  static void Link(){
   try{
@@ -118,7 +137,11 @@ class Launcher {
   Run(python,Path.Combine(stage,"app"),true);
   if(Directory.Exists(dest))dest+="-"+Guid.NewGuid().ToString("N").Substring(0,8);
   Directory.Move(stage,dest);
-  if(!File.Exists(local))File.Copy(self,local);
+  if(!self.Equals(local,StringComparison.OrdinalIgnoreCase)){
+   string replacement=local+"."+Guid.NewGuid().ToString("N");
+   File.Copy(self,replacement);
+   if(File.Exists(local))File.Replace(replacement,local,null);else File.Move(replacement,local);
+  }
   Write(origin,src);
   Write(current,Path.GetFileName(dest));
   return Path.GetFileName(dest);
@@ -129,7 +152,13 @@ class Launcher {
    try{
     bool locked;
     try{locked=mutex.WaitOne(0);}catch(AbandonedMutexException){locked=true;}
-    if(!locked){Note("正式版已在运行，请先关闭原窗口。");return 0;}
+    while(!locked){
+     for(int i=0;i<40&&!locked;i++){
+      if(FocusExisting())return 0;
+      try{locked=mutex.WaitOne(400);}catch(AbandonedMutexException){locked=true;}
+     }
+     if(!locked&&!Ask("工作台仍在启动或退出。继续等待并自动打开吗？取消只会停止本次等待。"))return 0;
+    }
     string active=Read(current);
     bool setup=!self.Equals(local,StringComparison.OrdinalIgnoreCase);
     string python=Python();

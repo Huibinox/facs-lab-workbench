@@ -108,7 +108,8 @@ def team_status(hub, now):
     active = {p['name'] for p in hub.people.active('Analyst')}
     spans = {n: [] for n in active}
     absent, morning, afternoon = set(), set(), set()
-    for r in hub.schedule_store.leave.read()['items']:
+    rests = hub.schedule_store.leave.read()['items']
+    for r in rests:
         if r['state'] != 'approved' or not r['first'] <= day <= r['last']:
             continue
         name = r['name']
@@ -130,6 +131,11 @@ def team_status(hub, now):
         return start >= end
     full = {n for n in morning & afternoon if covered(n,'08:30','12:00') and covered(n,'13:00','17:30')}
     onsite = active - absent
+    leave_labels = {}
+    for n in absent:
+        period = next((r['period'] for r in rests if r['state']=='approved' and r['name']==n
+                       and r['first']<=day<=r['last'] and day_span(r,day)[0]<=clock<day_span(r,day)[1]),'custom')
+        leave_labels[n] = '全天休息' if n in full else {'am':'上午休息','pm':'下午休息'}.get(period,'休息中')
     today = [r for r in hub.schedule_store.read()['shifts'] if r['date']==day]
     for r in today:
         for name in {r['staff'],r['pi']} & active:
@@ -150,4 +156,10 @@ def team_status(hub, now):
             if r['date']==day and r['start']<=clock<r['end']} & onsite
     rows = [('在职实验员',active),('全天休息',full),('下午休息',afternoon-full),
             ('当前在岗',onsite),('当前已安排实验',busy),('当前可安排',onsite-busy)]
-    return [len(active),clock,[[label,sorted(names)] for label,names in rows],sorted(available,reverse=True)]
+    detail = []
+    for n in sorted(active):
+        until = max((r['end'] for r in today if n in (r['staff'],r['pi']) and r['start']<=clock<r['end']),default='')
+        status = leave_labels.get(n,'实验中' if until else '可安排')
+        detail.append([n,status,until+' 结束' if n in busy else '—'])
+    detail.sort(key=lambda r:r[0] in absent)
+    return [len(active),clock,[[label,sorted(names)] for label,names in rows],sorted(available,reverse=True),detail]
