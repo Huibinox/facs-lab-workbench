@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="{{THEME}}" data-module="shell">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FACS Lab Workbench</title>
+<title>FACS Lab Workbench · 6.0 正式版</title>
 <style>
 :root {color-scheme:light}
 body.workbench-shell {margin:0;height:100dvh;display:grid;grid-template-columns:198px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
@@ -31,7 +31,8 @@ body.workbench-shell {margin:0;height:100dvh;display:grid;grid-template-columns:
 <body class="workbench-shell">
 <aside class="workbench-rail">
   <div class="workbench-brand"><div class="wordmark" aria-label="FACS Lab Workbench"><span class="wordmark-name">FACS</span><span class="wordmark-caption"><span>LAB</span><span>WORKBENCH</span></span></div></div>
-  <nav aria-label="工作台模块"><button id="home-button" aria-controls="home" aria-pressed="true">首页</button>
+  <div style="font-size:12px;padding:7px 12px;margin:2px 0 10px;color:#ebd4a0;border:1px solid #625442;border-radius:6px">V{{SYSTEM_VERSION}} · 正式版</div>
+<nav aria-label="工作台模块"><button id="home-button" aria-controls="home" aria-pressed="true">首页</button>
     <section aria-label="实验室运行"><h2>实验室运行</h2>
       <button id="samples-button" aria-controls="samples" aria-pressed="false">样本管理</button>
       <button id="schedule-button" aria-controls="schedule" aria-pressed="false">实验排班</button>
@@ -49,11 +50,21 @@ body.workbench-shell {margin:0;height:100dvh;display:grid;grid-template-columns:
 
     </section>
   </nav>
-<details class="account"><summary id="account-name">当前人员</summary><div>      <button id="theme-button" type="button">外观 · 浅色</button><button id="people-button" aria-controls="people" aria-pressed="false">人员管理</button>      <button id="settings-button" aria-controls="settings" aria-pressed="false">共享设置</button></div></details></aside>
+<details class="account"><summary id="account-name">当前人员</summary><div>      <button id="switch-person">切换人员</button><button id="theme-button" type="button">外观 · 浅色</button><button id="people-button" aria-controls="people" aria-pressed="false">人员管理</button>      <button id="settings-button" aria-controls="settings" aria-pressed="false">系统设置</button></div></details></aside>
 <main class="hub-main">
 <iframe id="home" title="首页" src="/home"></iframe><iframe hidden id="samples" title="样本稳定期" data-src="http://127.0.0.1:{{SAMPLES}}/"></iframe>
 <iframe id="schedule" title="FACS Lab Schedule" data-src="http://127.0.0.1:{{SCHEDULE}}/" hidden></iframe><iframe id="people" title="People" data-src="/people" hidden></iframe>
 <iframe id="assay" title="Assay File Library" data-src="/assay" hidden></iframe><iframe id="pdf" title="PDF 批量打印" data-src="/pdf" hidden></iframe><iframe id="tasks" title="Team Tasks" data-src="/tasks" hidden></iframe><iframe id="inventory" title="Inventory" data-src="/inventory" hidden></iframe><iframe id="dashboard" title="Inventory Dashboard" data-src="/inventory/dashboard" hidden></iframe><iframe id="workload" title="Workload" data-src="/workload" hidden></iframe><iframe id="settings" title="Settings" data-src="/settings" hidden></iframe></main><footer id="global-status" role="status"><span id="status-module">首页</span><span id="status-text">准备就绪</span></footer>
+<dialog id="identity" style="width:min(425px,93vw);padding:30px">
+<form id="identity-form">
+<small>FACS LAB WORKBENCH　 /　 6.0 RELEASE</small>
+<h2 style="margin:14px 0 6px">选择当前人员</h2>
+<p>请选择自己的姓名，连接共享数据。</p>
+<label>当前人员<select required id="who" style="display:block;width:100%;margin:8px 0 18px"></select></label>
+<label hidden id="auth-row">管理员密码<input type="password" id="secret" autocomplete="off" style="display:block;width:100%;margin-top:8px"></label>
+<p id="who-error" role="alert"></p>
+<div class="actions"><button id="who-close" type="button">取消</button><button class="primary" id="who-save">进入工作台</button></div>
+</form></dialog>
 <dialog id="storage-dialog">
   <form id="storage-form">
     <h2>排班共享目录</h2>
@@ -179,6 +190,38 @@ window.addEventListener('message',event=>{
   if(get('samples').src)get('samples').contentWindow.postMessage({type:'settings-updated'},new URL(get('samples').src).origin);
  }
 });
+let account;
+const pick=get('identity'),who=get('who');
+function authBox(){
+ get('secret').value='';
+ get('secret').required=!!account.admin&&who.value===account.admin;
+ get('auth-row').hidden=!get('secret').required;
+}
+who.onchange=authBox;
+async function choosePerson(first=false){
+ document.querySelector('.account').open=false;
+ try{
+  account=await settings('/api/system');
+  if(first&&account.actor)return;
+  get('who-error').textContent='';
+  who.replaceChildren(new Option('请选择姓名',''),...account.people.map(n=>new Option(n,n)));
+  who.value=account.actor;
+  authBox();get('who-close').hidden=!account.actor;
+  if(!pick.open)pick.showModal();
+ }catch(e){get('status-text').textContent=e.message}
+}
+get('who-close').onclick=()=>pick.close();
+pick.oncancel=e=>{if(!account.actor)e.preventDefault()};
+get('switch-person').onclick=()=>choosePerson();
+get('identity-form').onsubmit=async e=>{
+ e.preventDefault();get('who-save').disabled=true;
+ try{
+  await settings('/api/workbench/settings',{key:'actor',value:who.value,password:get('secret').value});
+  get('secret').value='';pick.close();location.reload()
+ }catch(err){get('secret').value='';get('who-error').textContent=err.message}
+ finally{get('who-save').disabled=false}
+};
+choosePerson(true);
 </script>
 </body>
 </html>

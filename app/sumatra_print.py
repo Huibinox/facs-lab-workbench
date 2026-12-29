@@ -1,4 +1,4 @@
-"""v1.0.0 sequential Sumatra printing adapted to the web queue."""
+"""Batch Sumatra printing adapted to the web queue."""
 import json
 import os
 import subprocess
@@ -45,6 +45,10 @@ class SumatraQueue(PdfQueue):
         try:
             return json.loads(CONFIG.read_text(encoding='utf-8'))
         except FileNotFoundError:
+            for key in ('ProgramFiles','ProgramFiles(x86)','FACS_LOCAL_BASE'):
+                candidate=Path(os.environ.get(key,''))/'SumatraPDF'/'SumatraPDF.exe'
+                if candidate.is_absolute() and candidate.is_file():
+                    return {'engine':str(candidate)}
             return {'engine': ''}
 
     def save_settings(self, data):
@@ -72,7 +76,8 @@ class SumatraQueue(PdfQueue):
         with self.lock:
             if self.running or data['scan'] != self.scan_id:
                 raise ValueError('列表已变化或正在处理，请刷新。')
-            batch = [row for row in self.rows if row['id'] in set(data['ids'])]
+            ids = set(data['ids'])
+            batch = [row for row in self.rows if row['id'] in ids]
             if not batch:
                 raise ValueError('请至少选择一份 PDF。')
             # Create the log before submitting any documents.
@@ -85,43 +90,60 @@ class SumatraQueue(PdfQueue):
         return self.state()
 
     def run_sumatra(self, batch, data, engine, log):
+        printing = data['mode']=='print'
         completed = 0
+        message = '已停止'
+        current = []
         try:
-            for row in batch:
-                if self.stop.is_set():
-                    break
-                with self.lock:
-                    row['status'] = '正在处理…'
-                    self.message = f'{completed+1}/{len(batch)} · {row["name"]}'
-                try:
-                    with open(row['path'], 'rb') as stream:
-                        if b'%PDF-' not in stream.read(1024):
-                            raise ValueError('缺少 PDF 文件头。')
-                    if data['mode'] == 'print':
-                        process = subprocess.Popen([engine, *arguments(data, row['path'])],
-                            creationflags=subprocess.CREATE_NO_WINDOW)
-                        try:
-                            code = process.wait(timeout=180)
-                        except subprocess.TimeoutExpired:
-                            process.kill()
-                            process.wait()
-                            raise ValueError('超时，提交状态不确定，请先检查打印队列。')
-                        if code:
-                            raise ValueError(f'打印引擎退出码 {code}，可能部分提交，请先检查打印队列。')
-                    with self.lock:
-                        row['status'] = '已提交（未确认出纸）' if data['mode']=='print' else '试运行通过'
-                    completed += 1
-                except Exception as error:
-                    with self.lock:
-                        row['status'] = str(error)
-                    if data['mode']=='print':
-                        self.stop.set()
-                with log.open('a', encoding='utf-8') as stream:
-                    stream.write(row['path']+' · '+row['status']+'\n')
-        except Exception as error:
             with self.lock:
-                self.message = str(error)
+                self.message = '正在检查所选 PDF…'
+                for row in batch:
+                    row['status'] = '等待提交' if printing else '等待检查'
+            groups = []
+            prefix = [engine,*arguments(data,batch[0]['path'])[:-1]] if printing else []
+            base = len(subprocess.list2cmdline(prefix).encode('utf-16-le'))
+            size = base
+            group = []
+            for row in batch:
+                if self.stop.is_set():return
+                current = [row]
+                with open(row['path'],'rb') as f:
+                    if b'%PDF-' not in f.read(1024):
+                        raise ValueError(row['name']+' 缺少 PDF 文件头，整批未提交')
+                length = len(subprocess.list2cmdline([row['path']]).encode('utf-16-le'))+2
+                if base+length>60000:raise ValueError('文件路径过长')
+                if size+length>60000:
+                    groups.append(group)
+                    group,size = [],base
+                group.append(row)
+                size += length
+            groups.append(group)
+            for i,current in enumerate(groups,1):
+                if self.stop.is_set():return
+                with self.lock:
+                    self.message=f'批次 {i}/{len(groups)} · {len(current)} 份'
+                    for row in current:row['status']='处理中'
+                if printing:
+                    code=subprocess.run(prefix+[r['path'] for r in current],
+                        creationflags=subprocess.CREATE_NO_WINDOW,timeout=max(180,30*len(current))).returncode
+                    if code:raise ValueError(f'退出码 {code}，请核对打印队列后再操作')
+                with self.lock:
+                    for row in current:
+                        row['status']='已提交（未确认出纸）' if printing else '试运行通过'
+                completed+=len(current)
+            message='已批量提交' if printing else '检查完成'
+        except Exception as exc:
+            message=str(exc)
+            with self.lock:
+                for row in current:row['status']='请核对打印队列' if printing else '检查失败'
         finally:
             with self.lock:
-                self.running = False
-                self.message += f' · 通过/提交 {completed}/{len(batch)}。日志：{log}'
+                for row in batch:
+                    if row['status'] in ('等待提交','等待检查'):row['status']='未处理'
+                self.message=f'{message} · {completed}/{len(batch)}'
+                try:
+                    with log.open('a',encoding='utf8') as stream:
+                        for row in batch:stream.write(row['path']+' · '+row['status']+chr(10))
+                except OSError:
+                    self.message+=' · 日志写入失败'
+                self.running=False

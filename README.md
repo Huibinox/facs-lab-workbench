@@ -1,4 +1,13 @@
-# FACS Lab Workbench V5.5
+# FACS Lab Workbench V6.0.1.0
+
+[下载完整版](https://github.com/Huibinox/facs-lab-workbench/releases/download/v6.0.1.0/FACS-Lab-Workbench-6.0.1.0-Full.zip) · [安装说明](INSTALL.md)
+
+首次安装、V5.5 和体验版用户请使用完整版，将文件一起解压到共享盘 01-Install，直接运行其中的 FACS-Setup.exe。更新包仅供兼容的正式版安装源使用。请勿运行旧版 BAT 或覆盖原有业务数据。
+
+本版增加今日团队状态、SA 空闲工时估算、SumatraPDF 批量提交、共享 JSON 备份及本机诊断。首页卡片独立加载，实验排班按单条变动提交。
+
+## 历史版本（以下安装步骤仅适用于旧版）
+
 
 ## V5.5 实验排班与休息
 

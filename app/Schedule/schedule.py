@@ -5,7 +5,7 @@ import uuid
 import webbrowser
 from contextlib import contextmanager
 from datetime import date
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -13,6 +13,7 @@ APP_ROOT = ROOT.parent
 if str(APP_ROOT) not in sys.path:
     sys.path.insert(0, str(APP_ROOT))
 from people import PeopleStore
+from local_http import local_server
 from time_off import LeaveBook, Overlap, conflicts
 from shared_storage import atomic_json, file_lock
 
@@ -82,11 +83,19 @@ class Store:
             pi=roster.canonical(row["pi"], "PI", True)) for row in state["shifts"]]
         return state
 
-    def save(self, expected, shifts, confirmed=None):
+    def save(self, expected, shifts, confirmed=None, change=None):
         with self.locked():
             current = self.read()
             if current["version"] != expected:
                 return None
+            if change is not None:
+                key, after = change.get('id'), change.get('after')
+                if not key or 'after' not in change or (after is not None and
+                        (not isinstance(after,dict) or after.get('id') != key)):
+                    raise ValueError('Invalid change')
+                shifts = [r for r in current['shifts'] if r['id'] != key]
+                if after is not None:
+                    shifts.append(after)
             roster = self.people.snapshot()
             if not valid(shifts, roster):
                 raise ValueError("Invalid schedule")
@@ -160,9 +169,9 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             if self.path == "/api/leave" and isinstance(data, dict):
                 return self.send_json(200, self.server.store.leave.change(data))
-            if not isinstance(data, dict) or not isinstance(data.get("version"), str) or not isinstance(data.get("shifts"), list):
+            if not isinstance(data, dict) or not isinstance(data.get("version"), str) or not (isinstance(data.get("shifts"), list) or isinstance(data.get("change"),dict)):
                 raise ValueError("Invalid schedule")
-            state = self.server.store.save(data["version"], data["shifts"], data.get("confirmed"))
+            state = self.server.store.save(data["version"], data.get("shifts"), data.get("confirmed"), data.get("change"))
         except Overlap as error:
             return self.send_json(422, {"error": str(error), "version": error.version})
         except ValueError as error:
@@ -176,7 +185,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def make_server(data_dir):
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = local_server(Handler)
     server.store = Store(data_dir)
     page = (ROOT / "index.html").read_text(encoding="utf-8")
     server.page = page.replace("</style>", "</style><style>" + (APP_ROOT / "ui.css").read_text(encoding="utf-8") + "</style>", 1).encode("utf-8")

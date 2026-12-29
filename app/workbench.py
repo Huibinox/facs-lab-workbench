@@ -6,13 +6,14 @@ import subprocess
 import sys
 import tempfile
 import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
+from local_http import local_server
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "Samples"))
 import shutil
-from stability96_web import make_server as make_samples
+from Samples.stability96_web import make_server as make_samples
 from shared_storage import atomic_json
 from folder_picker import choose
 from extra_tools import Assay, PdfQueue, pdf
@@ -24,7 +25,7 @@ from workbench_settings import WorkbenchSettings
 from home_dashboard import dashboard
 from data_root import apply_root
 import extra_tools
-from stability96_web import CONFIG as SAMPLE_CONFIG
+from Samples.stability96_web import CONFIG as SAMPLE_CONFIG
 from sumatra_print import SumatraQueue, printers
 
 SETTINGS = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "FACS Lab Workbench" / "settings.json"
@@ -56,7 +57,7 @@ class Hub(BaseHTTPRequestHandler):
             return self.send_json(403, {"error": "请求来源无效。"})
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            limit = 4 * 1024 * 1024 if self.path == "/api/table-export" else 16384
+            limit = 4 * 1024 * 1024 if self.path in ("/api/table-export","/api/pdf/start") else 16384
             if not 0 < length <= limit:
                 raise ValueError("请求大小无效。")
             data = json.loads(self.rfile.read(length))
@@ -100,12 +101,8 @@ class Hub(BaseHTTPRequestHandler):
             if self.path == "/api/browse":
                 return self.send_json(200, {"path": choose(str(data.get("initial", "")))})
             if self.path == "/api/settings":
-                path = Path(data["schedule"].strip())
-                if not path.is_absolute() or not path.is_dir():
-                    raise ValueError("请选择可访问的共享文件夹。")
-                SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-                atomic_json(SETTINGS, {"schedule": str(path)})
-                return self.send_json(200, {"schedule": str(path)})
+                raise ValueError("正式版统一使用共享数据总目录。")
+
         except (ValueError, OSError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as error:
             return self.send_json(400, {"error": str(error)})
         except Exception as error:
@@ -138,6 +135,24 @@ class Hub(BaseHTTPRequestHandler):
                 return self.send_json(200, readers[self.path]())
             except Exception as error:
                 return self.send_json(503, {"error":str(error)})
+        if self.path=="/api/system":
+            import openpyxl
+            basic=self.server.settings.listing()
+            return self.send_json(200,dict(actor=basic['actor'],people=basic['people'],admin=basic['protected_actor'],
+                python=sys.version.split()[0], excel=openpyxl.__version__,browser=find_chrome().name,
+                backup=(Path(os.environ['FACS_SYSTEM_ROOT'])/'backup.txt').read_text(encoding='utf8') if (Path(os.environ['FACS_SYSTEM_ROOT'])/'backup.txt').exists() else '等待备份',root=os.environ["FACS_SYSTEM_ROOT"],data=basic['data_root'],version=asset('version.txt').decode().strip()))
+        if self.path=="/about":
+            page=asset("about.html")
+            self.send_response(200)
+            self.send_header("Content-Type","text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(page)
+            return
+        if self.path.startswith("/api/home/"):
+            try:
+                return self.send_json(200,dashboard(self.server,self.path.split("/")[-1]))
+            except Exception as error:
+                return self.send_json(503,{"error":str(error)})
         if self.path == "/ui.js":
             page = asset("ui.js")
             self.send_response(200)
@@ -179,15 +194,11 @@ def asset(name):
 
 
 def find_chrome():
-    executable = shutil.which("chrome")
-    if executable:
-        return Path(executable)
-    for key in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
-        directory = os.environ.get(key)
-        if directory:
-            executable = Path(directory) / "Google" / "Chrome" / "Application" / "chrome.exe"
-            if executable.is_file():
-                return executable
+    for key in ("ProgramFiles","ProgramFiles(x86)","FACS_LOCAL_BASE"):
+        for exe in ("Google/Chrome/Application/chrome.exe","Microsoft/Edge/Application/msedge.exe"):
+            candidate = Path(os.environ.get(key,"")) / exe
+            if candidate.is_absolute() and candidate.is_file():
+                return candidate
     return None
 
 
@@ -206,7 +217,7 @@ def window_geometry():
 
 
 def run_window(chrome, hub, samples, schedule):
-    template = (ROOT / "hub.html").read_text(encoding="utf-8")
+    template = (ROOT / "hub.html").read_text(encoding="utf-8").replace("{{SYSTEM_VERSION}}",asset("version.txt").decode().strip())
     hub.page = template.replace("{{SAMPLES}}", str(samples.server_port)).replace(
         "{{SCHEDULE}}", str(schedule.server_port)).encode()
     hub.schedule_store = schedule.store
@@ -246,8 +257,8 @@ def main():
     if chrome is None:
         print("Google Chrome is required to open FACS Lab Workbench.")
         return 1
-    make_schedule = runpy.run_path(str(ROOT / "Schedule" / "schedule.py"))["make_server"]
-    with ThreadingHTTPServer(("127.0.0.1", 0), Hub) as hub, make_samples() as samples:
+    from Schedule.schedule import make_server as make_schedule
+    with local_server(Hub) as hub, make_samples() as samples:
         with make_schedule(schedule_root() / "data") as schedule:
             return run_window(chrome, hub, samples, schedule)
 

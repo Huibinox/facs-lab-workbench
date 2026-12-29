@@ -345,7 +345,7 @@ function stage(next) {
   const before=shifts.find(row=>!next.includes(row));
   const after=next.find(row=>!shifts.includes(row));
   if(!before&&!after)return;
-  unsavedChange={before,after,id:(before||after).id};
+  unsavedChange={before,after:after??null,id:(before||after).id};
   draftLeaveVersion=leave.version;
   shifts=next;
   dirty=true;
@@ -510,7 +510,7 @@ async function save(confirmed){
   try{
     for(let attempt=0;attempt<4;attempt++){
       const response=await scheduleRequest({method:'PUT',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({version,shifts,confirmed})});
+        body:JSON.stringify({version,change:unsavedChange,confirmed})});
       if(response.status===422){
         const warning=await response.json();
         if(!confirm(warning.error+' 仍要保存实验排班吗？')){

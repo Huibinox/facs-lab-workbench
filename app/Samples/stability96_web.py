@@ -11,7 +11,8 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from stability96 import STAMP, SharedStore, atomic_json, category, deadline, replay
+from local_http import local_server
+from Samples.stability96 import STAMP, SharedStore, atomic_json, category, deadline, replay
 
 ROOT = Path(__file__).resolve().parent
 CONFIG = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "SampleStability96" / "config.json"
@@ -269,7 +270,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def make_server(config=CONFIG):
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server = local_server(Handler)
     server.dashboard = Dashboard(config)
     server.page = (ROOT / "web.html").read_text(encoding="utf-8").replace("</style>", "</style><style>" + (ROOT.parent / "ui.css").read_text(encoding="utf-8") + "</style>", 1).encode("utf-8")
     server.page = server.page.replace(b"</html>", b"<script>" + (ROOT.parent / "bridge.js").read_bytes() + b"</script></html>")

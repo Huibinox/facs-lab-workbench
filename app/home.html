@@ -71,7 +71,7 @@ body{margin:0}.home{max-width:1360px;margin:auto;padding:28px}header{display:fle
  .tile header button,.tile header button:active{transform:none;transition:none}
 }
 
-.home-tools{display:grid;grid-template-columns:minmax(0,1fr) clamp(165px,17%,220px);gap:16px;margin-top:20px;align-items:stretch}
+.home-tools{display:grid;grid-template-columns:minmax(0,7fr) minmax(235px,3fr);gap:16px;margin-top:20px;align-items:stretch}
 @media(max-width:800px){.home-tools{grid-template-columns:minmax(0,1fr)}}
 .home-tools > section{min-width:0}
 .sa-card{display:flex;flex-direction:column}.sa-fields{display:grid;gap:8px}.sa-footer{margin-top:auto;padding-top:12px}
@@ -107,6 +107,13 @@ body{margin:0}.home{max-width:1360px;margin:auto;padding:28px}header{display:fle
 #notice-dialog{width:min(540px,92vw)}
 #draft{display:block;width:100%;resize:vertical;font:inherit;line-height:1.8;padding:10px;margin-top:12px}
 #notice-error:empty{display:none}
+#team .totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#team details{background:color-mix(in srgb,currentColor 5%,transparent);padding:9px 12px;border-radius:9px}
+#team summary{cursor:pointer;list-style:none;font-size:13px}
+#team strong{display:block;font-size:22px;margin-top:4px}
+#team details:last-child{background:color-mix(in srgb,#42ae8b 18%,transparent)}
+#team small{display:block;margin-top:6px;opacity:.8}
+@media(max-width:1000px){#team .totals{grid-template-columns:1fr 1fr}}
 </style><div class="home"><header><div><h1>首页</h1><p id="date"></p></div></header><section id="bulletin" aria-label="实验室公告" hidden>
  <b>公告</b>
  <button id="message" aria-expanded="false" title="点击展开或收起"><span></span></button>
@@ -121,37 +128,7 @@ body{margin:0}.home{max-width:1360px;margin:auto;padding:28px}header{display:fle
  <div class="actions"><button id="discard">取消</button><button id="publish" class="primary">发布</button></div>
 </dialog><p id="feedback" role="alert"></p><div class="cards" id="cards"></div>
 <div class="home-tools">
-<section class="flow-lookup" aria-labelledby="flow-title">
- <div class="flow-controls">
-  <h2 id="flow-title">流式通道速查</h2>
-  <label>仪器参考配置
-   <select id="flow-profile">
-    <option value="canto3" selected>BD FACSCanto II</option>
-    <option value="fortessa">BD LSRFortessa · 参考配置</option>
-   </select>
-  </label>
-  <label>荧光素、激光或滤光片（逗号分隔）
-   <input id="flow-query" type="search" placeholder="例如 PE, APC, BV421" autocomplete="off">
-  </label>
- </div>
- <div class="flow-presets" aria-label="常用查询">
-  <div class="flow-links" title="BD 参考配置，实际通道以本机 FACSDiva 配置为准">
-   <a id="flow-source" target="_blank" rel="noopener noreferrer">配置指南 ↗</a>
-   <a href="https://www.bdbiosciences.com/en-gb/resources/bd-spectrum-viewer" target="_blank" rel="noopener noreferrer">光谱 ↗</a>
-  </div>
- </div>
- <p id="flow-channel-help" class="flow-note" hidden></p>
- <div id="flow-plot" hidden>
-  <div class="flow-axis" id="flow-axis" aria-hidden="true" title="检测滤光片通带（nm），LP 显示至图轴右端"></div>
-  </div>
- <p class="flow-status" id="flow-status" role="status"></p>
- <div class="flow-table-wrap">
- <table id="flow-results" hidden>
-  <thead><tr><th scope="col">激光</th><th scope="col">检测滤光片</th><th scope="col">参考荧光素</th></tr></thead>
-  <tbody></tbody>
- </table>
- </div>
-</section>
+<section class="flow-lookup"><h2>今日团队状态</h2><div id="team"></div></section>
 <section class="flow-lookup sa-card" aria-labelledby="sa-title">
  <h2 id="sa-title">SA 工时预估</h2>
  <div class="sa-fields">
@@ -171,14 +148,28 @@ function node(tag,text,cls){const e=document.createElement(tag);e.textContent=te
 
 function cardBody(id,value,label,items,data){
  const box=node('div','','items');
+ if(id==='team' && value!==null){
+  const grid=node('div','','totals');
+  for(const [title,names] of items){
+   const d=node('details',''),s=node('summary',title);
+   s.append(node('strong',names.length+' 人'));d.append(s,node('small',names.join('、')||'无'));grid.append(d)
+  }
+  box.append(grid,node('small',label+' · 按排班推算，仅计已批准休息 · 点击查看名单'));return box
+ }
  if(value===null){box.append(node('p',label));return box}
  if(id==='schedule'){
   box.className='week';
-  data.weekdays.forEach((day,index)=>{
-   const col=node('section','','day');col.append(node('strong',['周一','周二','周三','周四','周五'][index]),node('small',day.slice(5)));
+  const days=data.weekdays.slice(0,items.some(r=>r.date>=data.weekdays[5])?7:5);
+  box.style.gridTemplateColumns='repeat('+days.length+',minmax(0,1fr))';
+  days.forEach((day,index)=>{
+   const col=node('section','','day');col.append(node('strong',['周一','周二','周三','周四','周五','周六','周日'][index]),node('small',day.slice(5)));
    const shifts=items.filter(r=>r.date===day);
    if(!shifts.length)col.append(node('p','无安排','label'));
-   for(const r of shifts){const event=node('div','','shift-entry');event.append(node('small',r.start+'–'+r.end),node('b',r.task),node('span',r.pi===data.actor?'Analyst · '+r.staff:'PI · '+r.pi));col.append(event)}
+   for(const r of shifts){const event=node('div','','shift-entry');if(r.rest){
+     event.style.background=r.rest==='pending'?'repeating-linear-gradient(135deg,#8882 0 4px,transparent 4px 8px)':'#8884';
+     event.append(node('small',r.start+'–'+r.end),node('b',r.rest==='pending'?'休息 · 待批':'休息'));col.append(event);continue
+    }
+    event.append(node('small',r.start+'–'+r.end),node('b',r.task),node('span',r.pi===data.actor?'Analyst · '+r.staff:'PI · '+r.pi));col.append(event)}
    box.append(col)
   });return box
  }
@@ -268,141 +259,41 @@ publish.onclick=async()=>{
  finally{publish.disabled=cancel.disabled=draft.disabled=false}
 };
 
-let busy=false,visible=true,again=false;
-async function load(){
- if(busy){again=true;return} busy=true;
+let visible=true;
+const inflight=new Set();
+const bodies={};
+for(const [id,title] of Object.entries(names)){
+ const tile=node('section','','tile'),header=node('header',''),open=node('button','查看 →');
+ open.onclick=()=>parent.postMessage({type:'home-open',panel:id},location.origin);
+ header.append(node('h2',title),open);
+ bodies[id]=node('div','正在读取…');
+ tile.append(header,bodies[id]);document.querySelector('#cards').append(tile)
+}
+bodies.team=document.querySelector('#team');
+async function loadOne(id){
+ if(inflight.has(id))return;
+ inflight.add(id);
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),6000);
  try{
-  refreshNotices();
-  const response=await fetch('/api/home',{cache:'no-store'});if(!response.ok)throw Error();
-  const data=await response.json();document.querySelector('#date').textContent=data.today+' · '+(data.actor||'尚未选择人员');
+  const res=await fetch('/api/home/'+id,{cache:'no-store',signal:ctl.signal});
+  if(!res.ok)throw Error();
+  const data=await res.json(),[value,label,items,sa]=data.cards[id];
+  document.querySelector('#date').textContent=data.today+' · '+(data.actor||'请选择人员')+'  /  正式版';
   parent.postMessage({type:'home-person',actor:data.actor},location.origin);
-  const sampleCard=data.cards.samples;
-  updateSa(sampleCard[3],sampleCard[0]===null?sampleCard[1]:'首页模块版本不匹配，请覆盖完整 app 后重启。');
-  const tiles=Object.entries(names).map(([id,title])=>{
-   const [value,label,items]=data.cards[id], tile=node('section','','tile'), header=node('header',''), open=node('button','查看 →');
-   open.setAttribute('aria-label','查看'+title);open.onclick=()=>parent.postMessage({type:'home-open',panel:id},location.origin);
-   header.append(node('h2',title),open);tile.append(header,cardBody(id,value,label,items,data));return tile;
-  });document.querySelector('#cards').replaceChildren(...tiles)
- }catch{updateSa(null);document.querySelector('#date').textContent='读取失败，请刷新';document.querySelector('#cards').replaceChildren()}
- finally{busy=false;if(again){again=false;if(visible)load()}}
+  if(id==='team'){capacity=sa;updateSa(saData,saError)}
+  if(id==='samples')updateSa(sa,label);
+  bodies[id].replaceChildren(cardBody(id,value,label,items,data))
+ }catch{
+  bodies[id].textContent='读取超时或失败，稍后自动重试';
+  if(id==='team'){capacity=null;updateSa(saData,saError)}
+  if(id==='samples')updateSa(null,'样本暂时无法读取')
+ }finally{clearTimeout(timer);inflight.delete(id)}
 }
-
+function load(){refreshNotices();Object.keys(bodies).forEach(loadOne)}
 window.addEventListener('message',e=>{if(e.source!==parent||e.origin!==location.origin)return;if(e.data?.type==='panel-visibility'){visible=e.data.visible;if(visible)load()}});
-setInterval(()=>{if(visible&&!document.hidden)load()},30000);load();
-
-const cantoChannels = [
- [488,'530/30',['FITC','Alexa Fluor 488','AF488']],
- [488,'585/42',['PE']],
- [488,'670 LP',['PerCP','PerCP-Cy5.5']],
- [488,'780/60',['PE-Cy7']],
- [633,'660/20',['APC','Alexa Fluor 647','AF647']],
- [633,'780/60',['APC-Cy7','APC-H7']]
-];
-const flowProfiles = {
- canto3: [[405,'450/50',['V450','Pacific Blue','DAPI']],
-          [405,'510/50',['V500','AmCyan']], ...cantoChannels],
- fortessa: [
-  [355,'379/28',['BUV395']], [355,'450/50',['DAPI','Hoechst','Alexa Fluor 350','AF350']],
-  [355,'740/35',['BUV737']], [405,'450/50',['BV421','V450','Pacific Blue']],
-  [405,'525/50',['BV510','V500','AmCyan']], [488,'530/30',['FITC','BB515','Alexa Fluor 488','AF488']],
-  [488,'575/26',['PE']], [488,'610/20',['PE-Texas Red','PI']],
-  [488,'670/30',['PE-Cy5']], [488,'695/40',['PerCP','PE-Cy5.5']],
-  [488,'780/60',['PE-Cy7']], [640,'670/14',['APC']],
-  [640,'685/35',['Alexa Fluor 680','AF680']], [640,'730/45',['Alexa Fluor 700','AF700']],
-  [640,'780/60',['APC-Cy7','APC-H7']]
- ]
-};
-const flowProfile = document.querySelector('#flow-profile');
-const flowQuery = document.querySelector('#flow-query');
-const flowResults = document.querySelector('#flow-results');
-const flowStatus = document.querySelector('#flow-status');
-const flowChannelHelp = document.querySelector('#flow-channel-help');
-const flowSource = document.querySelector('#flow-source');
-const flowGuideRoot = 'https://www.bdbiosciences.com/content/dam/bdb/marketing-documents/';
-const flowKey = value => String(value).toLowerCase().replace(/[^a-z0-9/.]/g,'');
-
-const flowPlot = document.querySelector('#flow-plot');
-const flowAxis = document.querySelector('#flow-axis');
-const flowLaserColors = {355:'#8066ab',405:'#6760bf',488:'#3179b2',633:'#be5462',640:'#be5462'};
-const wavelengthPercent = wavelength => (wavelength - 350) / 4.7;
-function renderFlowBands(matches){
- flowPlot.hidden = !matches.length;
- flowAxis.replaceChildren();
- flowAxis.style.height = (27 + matches.length * 11) + 'px';
- for(const wavelength of [350,450,550,650,750,820]){
-  const tick = node('span',wavelength,'flow-tick');
-  tick.style.left = wavelengthPercent(wavelength) + '%';
-  flowAxis.append(tick);
- }
- matches.forEach(([laser, filter, dyes],index) => {
-  const [center,width] = filter.split('/').map(value => Number.parseInt(value,10));
-  const low = width ? center - width / 2 : center;
-  const high = width ? center + width / 2 : 820;
-  const band = node('span','','flow-band');
-  band.style.left = wavelengthPercent(low) + '%';
-  band.style.width = (wavelengthPercent(high)-wavelengthPercent(low)) + '%';
-  band.style.top = (index*11+3) + 'px';
-  band.style.setProperty('--band-color',flowLaserColors[laser]);
-  band.title = laser+' nm · '+filter+' · '+dyes.join(' / ');
-  flowAxis.append(band);
- });
-}
-
-function findFlowChannels(profile, query){
- const channels = flowProfiles[profile];
- if(profile === 'canto3' && query === 'bv510'){
-  // Candidate detector, not a synonym for the dyes listed in the Canto filter guide.
-  return channels.filter(([laser, filter]) => laser === 405 && filter === '510/50');
- }
- const exact = channels.filter(([laser, filter, dyes]) =>
-  [laser, laser+' nm', filter, ...dyes].some(value => flowKey(value) === query));
- return exact.length ? exact : channels.filter(([laser, filter, dyes]) =>
-  [laser, laser+' nm', filter, ...dyes].some(value => flowKey(value).includes(query)));
-}
-
-function updateFlowLookup(){
- const profile = flowProfile.value;
- flowSource.href = flowGuideRoot + (profile === 'fortessa'
-  ? 'BD_LSRFortessa_Cell_Analyzer_Bandpass_fil_guide.pdf' : 'BD_FACSCanto_II_FilterGuide.pdf');
- const terms = [...new Map(flowQuery.value.split(/[,，、;；]+/).map(term => [flowKey(term),term.trim()])).entries()]
-  .filter(([key]) => key);
- const showsBv510 = terms.some(([key]) => key === 'bv510');
- const bv510Hints = {
-  canto3: 'BV510 → 核对 405 nm · 510/50。FACSDiva 可能叫 AmCyan-A 或 V500-A，实际以本机参数为准。',
-  fortessa: 'BV510 → 核对 405 nm · 525/50。FACSDiva 可能叫 BV510-A、V500-A 或 AmCyan-A，实际以本机参数为准。'
- };
- const entries = terms.map(([key,term]) => ({term,channels:findFlowChannels(profile,key)}));
- const matches = [...new Set(entries.flatMap(entry => entry.channels))];
- let help = '';
- if(showsBv510) help = bv510Hints[profile];
- else if(matches.length === 1){
-  const [laser,filter] = matches[0];
-  help = 'FACSDiva 中核对 '+laser+' nm · '+filter+'。';
- }else if(matches.length > 1){
-  help = '找到 '+matches.length+' 个参考通道，按激光和滤光片核对。';
- }
- flowChannelHelp.textContent = help;
- flowChannelHelp.hidden = !help;
- const missing = entries.filter(entry => !entry.channels.length).map(entry => entry.term);
- flowStatus.textContent = missing.length ? '参考配置未收录：'+missing.join('、') : '';
- renderFlowBands(matches);
- flowResults.hidden = !matches.length;
- flowResults.tBodies[0].replaceChildren(...matches.map(([laser, filter, dyes]) => {
-  const row = document.createElement('tr');
-  const candidate = showsBv510 && profile === 'canto3' && filter === '510/50' ? '（BV510 候选通道）' : '';
-  for(const text of [laser+' nm', filter+candidate, dyes.join(' / ')]){
-   row.insertCell().textContent = text;
-  }
-  return row;
- }));
-}
-
-flowProfile.addEventListener('change', updateFlowLookup);
-flowQuery.addEventListener('input', updateFlowLookup);
-updateFlowLookup();
-
+setInterval(()=>{if(visible&&!document.hidden)load()},30000);
 const staff=document.querySelector('#sa-staff');
-let saData,saError;
+let saData,saError,capacity;
 function updateSa(data,error){
  saError=error;
  saData=data;
@@ -419,6 +310,12 @@ function updateSa(data,error){
  result.textContent=unidentified&&!projects?'待补项目号':minutes%60?
    (minutes>=60?Math.floor(minutes/60)+' 小时 ':'')+minutes%60+' 分':minutes/60+' 小时';
  note.textContent='共 '+hours+' 人时 · 8 小时/天'+(unidentified?' · '+unidentified+' 条缺项目号未计入':'');
+ if(capacity){
+  const free=capacity.slice(0,people).reduce((a,b)=>a+b,0);
+  note.textContent+=' · 今日剩余空档最多 '+(free/60).toFixed(1)+' 人时';
+  note.title='取空档最多的在职实验员，按 08:30–12:00、13:00–17:30 扣除实验和已批休息。已排项目仍计入待上机需求。'
+ }
 }
 staff.addEventListener('input',()=>updateSa(saData,saError));
+load();
 </script></html>

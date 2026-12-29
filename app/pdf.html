@@ -66,7 +66,7 @@ td{overflow-wrap:anywhere}.print-options{margin:0 16px 10px}.print-options summa
 <main class="wrap"><section class="panel">
 <div class="path-row"><label for="folder">PDF 文件夹</label><input id="folder" type="text"><button id="browse">浏览文件夹…</button><label><input id="recursive" type="checkbox">包含子文件夹</label><button id="scan">扫描 PDF</button></div>
 <div class="path-row"><label for="printer">打印机</label><select id="printer"></select><button id="printers">刷新打印机</button><label>份数 <input id="copies" type="number" min="1" max="999" value="1" style="width:80px"></label></div><details class="print-options"><summary>更多打印选项</summary><div class="path-row"><label>打印面 <select id="duplex" aria-label="单双面"><option value="">跟随打印机</option><option value="simplex">单面</option><option value="duplexlong">双面 · 左右翻页</option><option value="duplexshort">双面 · 上下翻页</option></select></label><label>颜色 <select id="color" aria-label="颜色"><option value="">跟随打印机</option><option value="monochrome">黑白</option><option value="color">彩色</option></select></label><label>纸张 <select id="paper" aria-label="纸张"><option value="">跟随打印机</option><option>A4</option><option>A3</option><option>Letter</option></select></label><label>页面大小 <select id="scale" aria-label="缩放"><option value="shrink">缩小超大页面</option><option value="fit">适合纸张</option><option value="noscale">实际大小</option></select></label></div></details>
-<div class="toolbar"><h2 class="section-title" id="selection">未选择文件</h2><div class="actions"><button id="check">试运行</button><button id="print">开始打印</button><button id="stop" hidden>停止后续任务</button></div></div>
+<div class="path-row"><button id="engine">选择 SumatraPDF…</button><small id="enginepath"></small></div><div class="toolbar"><h2 class="section-title" id="selection">未选择文件</h2><div class="actions"><button id="check">试运行</button><button id="print">批量提交打印</button><button id="stop" hidden>停止后续任务</button></div></div>
 <div class="table"><table><thead><tr><th><input id="all" type="checkbox" aria-label="全选"></th><th>PDF 文件</th><th>所在文件夹</th><th>状态</th></tr></thead><tbody id="rows"></tbody></table></div></section><p id="status" role="status"></p></main>
 
 <script>
@@ -85,7 +85,7 @@ get('browse').onclick=()=>action(async()=>{const result=await api('/api/browse',
 get('scan').onclick=()=>action(async()=>update(await api('/api/pdf/scan',{folder:get('folder').value,recursive:get('recursive').checked})));
 get('all').onchange=()=>{selected=new Set(get('all').checked?queue.rows.map(row=>row.id):[]);render();};
 async function start(mode){const data={mode,ids:[...selected],scan:queue.scan};for(const id of ['printer','copies','duplex','color','paper','scale'])data[id]=get(id).value;if(mode==='print'&&!confirm('向 '+data.printer+' 提交 '+selected.size+' 份文件，每份 '+data.copies+' 份？'))return;update(await api('/api/pdf/start',data));}
-get('check').onclick=()=>action(()=>start('check'));get('print').onclick=()=>action(()=>start('print'));get('stop').onclick=()=>action(async()=>{await api('/api/pdf/stop',{});get('status').textContent='等待当前文件结束，后续文件停止提交。';});
+get('check').onclick=()=>action(()=>start('check'));get('print').onclick=()=>action(()=>start('print'));get('stop').onclick=()=>action(async()=>{await api('/api/pdf/stop',{});get('status').textContent='当前批次已交给打印引擎，停止后续批次。';});
 
 get('printers').onclick=()=>action(async()=>{const old=get('printer').value,result=await api('/api/pdf/printers');get('printer').replaceChildren(...result.printers.map(name=>new Option(name,name)));if(result.printers.includes(old))get('printer').value=old;});
 let polling = false;
@@ -95,6 +95,12 @@ async function refreshQueue(){
  try{await action(async()=>update(await api('/api/pdf')));}
  finally{polling=false;}
 }
+function showEngine(d){get('enginepath').textContent=d.engine||'首次打印请选择 SumatraPDF.exe'}
+get('engine').onclick=()=>action(async()=>{
+ const {path}=await api('/api/pdf/browse',{});
+ if(path)showEngine(await api('/api/pdf/settings',{engine:path}))
+});
+action(async()=>showEngine(await api('/api/pdf/settings')));
 render();get('printers').click();
 async function pollQueue(){
  await refreshQueue();
